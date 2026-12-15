@@ -1,6 +1,6 @@
 {
   "name": "@codebend3r/gale",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "An extremely fast CSS linter, written in Rust. Drop-in replacement for Stylelint.",
   "license": "MIT",
   "repository": {
