@@ -167,7 +167,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write
+      contents: write # pushes the matrix branch
+      pull-requests: write # opens the pull request
+      actions: write # dispatches CI on the matrix branch
     steps:
       - uses: actions/checkout@v7
 
@@ -186,22 +188,52 @@ jobs:
 
           # A parity change is a change to any row's repository, stars, files,
           # pass rate, FP, or FN. The date and the Speedup column move on every
-          # run, so on their own they never justify a commit to main.
+          # run, so on their own they never justify a pull request.
           parity() { grep '^| \[' "$1" | cut -d'|' -f2-7; }
-          if diff <(parity COMPATIBILITY.md) <(parity "$RUNNER_TEMP/COMPATIBILITY.md"); then
+          if diff <(parity COMPATIBILITY.md) <(parity "$RUNNER_TEMP/COMPATIBILITY.md") > "$RUNNER_TEMP/parity.diff"; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            printf '\n> Parity is unchanged from the committed COMPATIBILITY.md, so nothing was committed.\n' >> "$GITHUB_STEP_SUMMARY"
+            printf '\n> Parity is unchanged from the committed COMPATIBILITY.md, so no pull request was opened.\n' >> "$GITHUB_STEP_SUMMARY"
           else
+            cat "$RUNNER_TEMP/parity.diff"
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Commit the new matrix
-        # A dispatch on another branch reports in the summary but commits nothing.
+      - name: Open a pull request with the new matrix
+        # main takes changes only through a pull request with a passing
+        # `CI result`, so the matrix goes to a branch rather than straight to
+        # main. The branch is rebuilt from main on every run, so an unmerged
+        # pull request is updated in place instead of piling up.
+        # A dispatch on another branch reports in the summary but opens nothing.
         if: steps.matrix.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: compatibility-matrix-update
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           cp "$RUNNER_TEMP/COMPATIBILITY.md" COMPATIBILITY.md
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
           git add COMPATIBILITY.md
-          git commit -m "Update compatibility matrix [skip ci]"
-          git push
+          git commit -m "GL: Update compatibility matrix" -m "- Regenerate from the weekly parity run"
+          git push --force origin "$BRANCH"
+
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            {
+              echo '## Issue'
+              echo '- `COMPATIBILITY.md` no longer matches the latest weekly parity run'
+              echo
+              echo '## Why'
+              echo '- `main` takes changes only through a pull request, so the workflow cannot push the matrix itself'
+              echo
+              echo '## Changes'
+              echo "- Regenerate the matrix from $RUN_URL"
+            } > "$RUNNER_TEMP/body.md"
+            gh pr create --base main --head "$BRANCH" \
+              --title "GL: Update compatibility matrix" --body-file "$RUNNER_TEMP/body.md"
+          fi
+
+          # A push made with the workflow token starts no pull_request run, so
+          # the required `CI result` check would never report. A dispatch is
+          # exempt from that rule and reports on the same commit.
+          gh workflow run ci.yml --ref "$BRANCH"
