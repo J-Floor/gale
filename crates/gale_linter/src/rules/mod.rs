@@ -114,6 +114,8 @@ pub mod order_properties_order;
 pub mod csstools_use_nesting;
 pub mod logical_css;
 pub mod plugin_browser_compat;
+pub mod plugin_declaration_block_no_ignored_properties;
+pub mod plugin_no_low_performance_animation_properties;
 pub mod plugin_enforce_variable_for_property;
 pub mod plugin_no_unknown_custom_properties;
 pub mod plugin_no_unused_custom_properties;
@@ -417,6 +419,8 @@ rules! {
   logical_css::LogicalCssRequireLogicalProperties,
   logical_css::LogicalCssRequireLogicalUnits,
   plugin_browser_compat::PluginBrowserCompat,
+  plugin_declaration_block_no_ignored_properties::PluginDeclarationBlockNoIgnoredProperties,
+  plugin_no_low_performance_animation_properties::PluginNoLowPerformanceAnimationProperties,
   plugin_enforce_variable_for_property::PluginEnforceVariableForProperty,
   plugin_no_unknown_custom_properties::PluginNoUnknownCustomProperties,
   plugin_no_unused_custom_properties::PluginNoUnusedCustomProperties,
