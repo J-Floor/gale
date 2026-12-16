@@ -294,8 +294,8 @@ fn is_postcss_html(custom_syntax: &str) -> bool {
 /// `customSyntax` gale cannot parse, when the file is to be skipped.
 ///
 /// A forced syntax (`--custom-syntax`) applies to every file and picks the
-/// parser directly.  The config's own `customSyntax` only decides whether a
-/// file is skipped: supported values still parse by file extension.
+/// parser directly.  The config's own `customSyntax` does the same, as it does
+/// in Stylelint: `postcss-scss` parses a `.css` file as SCSS.
 /// `postcss-html` parses by extension too: an HTML-like file is read for its
 /// style blocks whatever the syntax says, and other files are style sheets.
 fn syntax_for_file(
@@ -312,9 +312,8 @@ fn syntax_for_file(
 
   if let Some(name) = custom_syntax
     && !is_postcss_html(name)
-    && syntax_for_custom_syntax(name).is_none()
   {
-    return Err(name.to_string());
+    return syntax_for_custom_syntax(name).ok_or_else(|| name.to_string());
   }
 
   Ok(detect_syntax(file_path))
@@ -522,6 +521,18 @@ mod tests {
   fn syntax_is_detected_from_the_extension_by_default() {
     assert_eq!(syntax_for_file(None, None, "a.css"), Ok(Syntax::Css));
     assert_eq!(syntax_for_file(None, None, "a.scss"), Ok(Syntax::Scss));
+  }
+
+  #[test]
+  fn the_config_syntax_parses_every_file_as_stylelint_does() {
+    assert_eq!(
+      syntax_for_file(None, Some("postcss-scss"), "a.css"),
+      Ok(Syntax::Scss)
+    );
+    assert_eq!(
+      syntax_for_file(None, Some("postcss"), "a.scss"),
+      Ok(Syntax::Css)
+    );
   }
 
   #[test]

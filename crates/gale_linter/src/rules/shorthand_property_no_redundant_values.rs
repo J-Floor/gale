@@ -127,6 +127,9 @@ impl Check for ShorthandPropertyNoRedundantValuesCheck {
     let ignore_four_into_three = self.ignore_four_into_three;
     let mut diags = Vec::new();
     for decl in tree.walk_decls() {
+      if !decl.is_standard_syntax() {
+        continue;
+      }
       let prop = decl.prop();
       // Custom properties, Sass and Less variables are not shorthands.
       if prop.starts_with("--") || prop.starts_with('$') || prop.starts_with('@') {

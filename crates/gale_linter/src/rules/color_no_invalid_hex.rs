@@ -1,4 +1,5 @@
 use gale_css_parser::postcss_tree::PostcssTree;
+use gale_css_parser::value_parser;
 use gale_diagnostics::{Diagnostic, Span};
 
 use crate::hex_colors::is_valid_hex;
@@ -31,102 +32,43 @@ impl ColorNoInvalidHexCheck {
 }
 
 impl Check for ColorNoInvalidHexCheck {
-  /// Flags hex colors whose digit count is not 3, 4, 6 or 8 in the
-  /// declarations of style rules, at the color, as Stylelint reports it.
+  /// Flags the words of a declaration's value that start with an invalid hex
+  /// color, at the color, as Stylelint reports it: `url()` is left alone.
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     for decl in tree.walk_decls() {
-      if !decl.in_style_rule() {
+      let value = decl.value();
+      if !value.contains('#') || value.contains('[') {
         continue;
       }
-      let value = decl.raw_value();
-      for (offset, hex) in hex_candidates(&value) {
+      let parsed = value_parser::parse(value);
+      value_parser::walk(&parsed, &mut |node| {
+        if node.is_function() && node.value.to_ascii_lowercase().ends_with("url") {
+          return false;
+        }
+        if !node.is_word() {
+          return true;
+        }
+        let Some(rest) = node.value.strip_prefix('#') else {
+          return true;
+        };
+        let digits = rest.bytes().take_while(u8::is_ascii_alphanumeric).count();
+        if digits == 0 {
+          return true;
+        }
+        let hex = &node.value[..=digits];
         if !is_valid_hex(hex) {
           diags.push(
             Diagnostic::new(NAME, format!("Invalid hex color \"{hex}\""))
-              .span(Span::new(decl.value_start() + offset, hex.len())),
+              .message_args([hex])
+              .span(Span::new(decl.value_start() + node.source_index, hex.len())),
           );
         }
-      }
+        true
+      });
     }
     diags
   }
-}
-
-/// The words after a `#` in a value, with their offsets: hex colors, valid
-/// or not.  Unlike [`crate::hex_colors::find_hex_colors`] it reads any
-/// letters and digits, as an invalid color is what this rule looks for.
-/// Skips:
-/// - Content inside `url(…)` (URLs may contain `#fragment` references)
-/// - Comments: `/* … */`, and `//` to the end of the line (SCSS line
-///   comments that may leak into the value)
-/// - `#{}` SCSS interpolation
-fn hex_candidates(value: &str) -> Vec<(usize, &str)> {
-  let mut colors = Vec::new();
-  let bytes = value.as_bytes();
-  let len = bytes.len();
-
-  let mut i = 0;
-  while i < len {
-    // Skip SCSS line comments (// to end of line)
-    if bytes[i..].starts_with(b"//") {
-      while i < len && bytes[i] != b'\n' {
-        i += 1;
-      }
-      continue;
-    }
-
-    // Skip block comments, which value-parser reads as comment nodes.
-    if bytes[i..].starts_with(b"/*") {
-      i = value[i + 2..].find("*/").map_or(len, |end| i + 2 + end + 2);
-      continue;
-    }
-
-    // Skip url(…)
-    if bytes[i..].starts_with(b"url(") {
-      i += 4;
-      let mut depth = 1;
-      while i < len && depth > 0 {
-        match bytes[i] {
-          b'(' => depth += 1,
-          b')' => depth -= 1,
-          _ => {}
-        }
-        i += 1;
-      }
-      continue;
-    }
-
-    if bytes[i] == b'#' {
-      // Skip SCSS interpolation #{…}
-      if i + 1 < len && bytes[i + 1] == b'{' {
-        i += 2;
-        let mut depth = 1;
-        while i < len && depth > 0 {
-          match bytes[i] {
-            b'{' => depth += 1,
-            b'}' => depth -= 1,
-            _ => {}
-          }
-          i += 1;
-        }
-        continue;
-      }
-
-      let start = i;
-      i += 1;
-      while i < len && bytes[i].is_ascii_alphanumeric() {
-        i += 1;
-      }
-      if i > start + 1 {
-        colors.push((start, &value[start..i]));
-      }
-    } else {
-      i += 1;
-    }
-  }
-
-  colors
 }
 
 #[cfg(test)]

@@ -76,7 +76,7 @@ impl Check for FunctionUrlQuotesCheck {
         (at.raw_params(), at.params_start(), at.params_fixable())
       } else if let Some(decl) = node.as_decl() {
         let value = decl.raw_value();
-        if !contains_url_call(&value) || !is_standard_syntax_property(decl.prop()) {
+        if !contains_url_call(&value) || !decl.is_standard_syntax() {
           continue;
         }
         (value, decl.value_start(), decl.value_fixable())
@@ -167,13 +167,6 @@ fn contains_url_call(value: &str) -> bool {
       !is_word_byte(before)
     }
   })
-}
-
-/// Stylelint's `isStandardSyntaxDeclaration`, as far as the property tells:
-/// Sass variables (`$a`) and Less variables (`@a`, but not `@{a}`
-/// interpolation) are not checked.
-fn is_standard_syntax_property(prop: &str) -> bool {
-  !(prop.starts_with('$') || (prop.starts_with('@') && !prop.starts_with("@{")))
 }
 
 /// Stylelint's `hasUrlModifier`: an argument that is not a string, space or

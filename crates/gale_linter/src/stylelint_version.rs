@@ -9,6 +9,12 @@ pub fn pin(version: (u32, u32, u32)) {
   let _ = PINNED.set(version);
 }
 
+/// Whether a version was pinned: the run follows Stylelint exactly, with no
+/// directives or behavior of gale's own.
+pub fn is_pinned() -> bool {
+  PINNED.get().is_some()
+}
+
 /// Returns the major version of the locally-installed Stylelint package by
 /// reading `node_modules/stylelint/package.json` from the current working
 /// directory (walking up until found).  Returns 16 if not found, matching the

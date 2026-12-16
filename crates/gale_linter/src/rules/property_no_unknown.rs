@@ -2,6 +2,7 @@ use gale_css_parser::postcss_tree::{NodeRef, PostcssTree};
 use gale_diagnostics::{Diagnostic, Span};
 
 use crate::data::is_known_property;
+use crate::standard_syntax::is_standard_syntax_property;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
@@ -34,6 +35,34 @@ impl PropertyMatcher {
 
 const NAME: &str = "property-no-unknown";
 
+/// Stylelint's `nestingSupportedAtKeywords`: the at-rules that hold
+/// declarations of CSS properties; any other ancestor makes them descriptors.
+const NESTING_SUPPORTED_AT_RULES: &[&str] = &[
+  "apply",
+  "container",
+  "layer",
+  "media",
+  "scope",
+  "starting-style",
+  "supports",
+];
+
+/// Stylelint's `isDescriptorDeclaration`.
+fn is_descriptor_declaration(node: NodeRef) -> bool {
+  node.ancestors().filter_map(NodeRef::as_at_rule).any(|at| {
+    !NESTING_SUPPORTED_AT_RULES.contains(&at.name().to_ascii_lowercase().as_str())
+  })
+}
+
+/// postcss's `vendor.prefix`: a leading `-name-`.
+fn has_vendor_prefix(prop: &str) -> bool {
+  let Some(rest) = prop.strip_prefix('-') else {
+    return false;
+  };
+  let name = rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
+  name > 0 && rest.as_bytes().get(name) == Some(&b'-')
+}
+
 declare_rule! {
   pub struct PropertyNoUnknown => PropertyNoUnknownCheck {
     name: NAME,
@@ -49,19 +78,27 @@ pub struct PropertyNoUnknownCheck {
   /// `ignoreSelectors`: the selectors of rules whose properties are not
   /// checked.
   ignore_selectors: Matchers,
+  /// `ignoreAtRules`: the at-rules whose properties are not checked.
+  ignore_at_rules: Matchers,
 }
 
 impl PropertyNoUnknownCheck {
   /// Stylelint's options: `true`, then `ignoreProperties`, `checkPrefixed`,
-  /// `ignoreSelectors` and `ignoreAtRules`.  Gale accepts but does not yet
-  /// apply `checkPrefixed` and `ignoreAtRules`.
+  /// `ignoreSelectors` and `ignoreAtRules`.  `checkPrefixed` needs
+  /// css-tree's vendor-prefixed property data, which Gale does not carry, so
+  /// it is refused rather than ignored.
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
     let mut options = setting.options();
     options.no_primary();
     let ignore_properties = options.strings("ignoreProperties");
-    options.flag("checkPrefixed");
+    let check_prefixed = options.flag("checkPrefixed");
     let ignore_selectors = options.matchers("ignoreSelectors");
-    options.strings("ignoreAtRules");
+    let ignore_at_rules = options.matchers("ignoreAtRules");
+    if check_prefixed {
+      options.report(InvalidOption::new(format!(
+        "Unsupported option \"checkPrefixed\" for rule \"{NAME}\": Gale does not implement it"
+      )));
+    }
     options.finish()?;
     Ok(Self {
       ignore_properties: ignore_properties
@@ -69,58 +106,43 @@ impl PropertyNoUnknownCheck {
         .map(|pattern| PropertyMatcher::from_pattern(pattern))
         .collect(),
       ignore_selectors,
+      ignore_at_rules,
     })
   }
 }
 
 impl Check for PropertyNoUnknownCheck {
   /// Flags properties that are not standard CSS, skipping any matched by
-  /// `ignoreProperties`.
-  ///
-  /// Only the declarations of style rules are read (keyframe blocks
-  /// included); Stylelint also reads those of at-rules.
-  fn check(&self, tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
+  /// `ignoreProperties`; descriptors of at-rules such as `@font-face` and
+  /// `@keyframes` are not properties.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     for decl in tree.walk_decls() {
-      let Some(rule) = decl.parent().and_then(NodeRef::as_rule) else {
-        continue;
-      };
-      // SCSS nested properties (`font: { family: x }`) and other
-      // non-standard declarations are not properties.
-      if !decl.is_standard_syntax() || self.ignore_selectors.matches(rule.selector()) {
-        continue;
-      }
       let prop = decl.prop();
-      // Skip custom properties and vendor-prefixed
-      if prop.starts_with("--") || prop.starts_with('-') {
+      if !decl.is_standard_syntax() || is_descriptor_declaration(decl.node()) {
         continue;
       }
-      // Skip SCSS variable declarations ($var)
-      if matches!(
-        ctx.syntax,
-        gale_css_parser::Syntax::Scss | gale_css_parser::Syntax::Sass
-      ) && prop.starts_with('$')
-      {
+      if !is_standard_syntax_property(prop) || prop.starts_with("--") || has_vendor_prefix(prop) {
         continue;
       }
-      // Skip properties containing SCSS interpolation #{...}
-      if matches!(
-        ctx.syntax,
-        gale_css_parser::Syntax::Scss | gale_css_parser::Syntax::Sass
-      ) && prop.contains("#{")
-      {
-        continue;
-      }
-      // Skip Less variable declarations (@var)
-      if ctx.syntax == gale_css_parser::Syntax::Less && prop.starts_with('@') {
-        continue;
-      }
-      // Skip explicitly ignored properties (exact match or regex pattern)
       let prop_lower = prop.to_ascii_lowercase();
       if self
         .ignore_properties
         .iter()
         .any(|m| m.matches(&prop_lower, prop))
+      {
+        continue;
+      }
+      if let Some(rule) = decl.parent().and_then(NodeRef::as_rule)
+        && self.ignore_selectors.matches(rule.selector())
+      {
+        continue;
+      }
+      if decl
+        .node()
+        .ancestors()
+        .filter_map(NodeRef::as_at_rule)
+        .any(|at| self.ignore_at_rules.matches(at.name()))
       {
         continue;
       }

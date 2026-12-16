@@ -55,8 +55,11 @@ impl Check for AnnotationNoUnknownCheck {
     let mut diags = Vec::new();
     for comment in tree.walk_comments() {
       let inner = comment.text();
-      for prefix in &["stylelint-", "gale-"] {
-        if let Some(rest) = inner.strip_prefix(prefix) {
+      for prefix in crate::disables::prefixes() {
+        if let Some(rest) = inner
+          .strip_prefix(prefix)
+          .and_then(|rest| rest.strip_prefix('-'))
+        {
           // The command runs up to the first whitespace.
           let command = rest.split_whitespace().next().unwrap_or("");
           if !KNOWN_COMMANDS.contains(&command) {

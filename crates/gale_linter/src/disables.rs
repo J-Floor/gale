@@ -40,13 +40,19 @@ use scan::{directives, last_char};
 pub(crate) const ALL: &str = "all";
 
 /// The prefixes a configuration comment may start with: Stylelint's own
-/// and gale's.
-const PREFIXES: [&str; 2] = ["stylelint", "gale"];
+/// and gale's, or only Stylelint's when the run pins a Stylelint version.
+pub(crate) fn prefixes() -> &'static [&'static str] {
+  if crate::stylelint_version::is_pinned() {
+    &["stylelint"]
+  } else {
+    &["stylelint", "gale"]
+  }
+}
 
 /// Whether `text` could hold a configuration comment at all, so files
 /// without one skip the comment scan.
 pub(crate) fn may_have_directives(text: &str) -> bool {
-  PREFIXES
+  prefixes()
     .iter()
     .any(|prefix| text.contains(&format!("{prefix}-")[..]))
 }
@@ -71,7 +77,7 @@ enum Command {
 /// word, without its prefix, must be one of the four commands.
 fn command(text: &str) -> Option<(Command, usize)> {
   let word = text.split(char::is_whitespace).next().unwrap_or("");
-  let rest = PREFIXES
+  let rest = prefixes()
     .iter()
     .find_map(|prefix| word.strip_prefix(prefix))?;
   let command = match rest {

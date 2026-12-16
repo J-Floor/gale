@@ -1,7 +1,8 @@
 use gale_css_parser::postcss_tree::PostcssTree;
+use gale_css_parser::value_parser;
 use gale_diagnostics::{Diagnostic, Edit, Fix, Span};
 
-use crate::chars::is_word_or_hyphen_byte;
+use crate::standard_syntax::{is_standard_syntax_function, is_standard_syntax_value};
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, LetterCase, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
@@ -47,167 +48,74 @@ impl FunctionNameCaseCheck {
   }
 }
 
-/// CSS functions whose canonical name contains uppercase letters (camelCase).
-/// When enforcing lowercase, these are expected in their canonical form,
-/// not lowercased. When enforcing uppercase, they should be fully uppercased.
+/// The camelCase functions of Stylelint's `camelCaseFunctions`: written
+/// lowercase when the case is `lower`, they keep their canonical form.
 const CAMEL_CASE_FUNCTIONS: &[&str] = &[
   "translateX",
   "translateY",
   "translateZ",
-  "translate3d",
   "scaleX",
   "scaleY",
   "scaleZ",
-  "scale3d",
   "rotateX",
   "rotateY",
   "rotateZ",
-  "rotate3d",
   "skewX",
   "skewY",
-  "perspective",
 ];
 
-/// Returns the canonical form of a camelCase CSS function if the name matches
-/// (case-insensitive), or `None` if it's not a known camelCase function.
-fn camel_case_canonical(name: &str) -> Option<&'static str> {
-  CAMEL_CASE_FUNCTIONS
-    .iter()
-    .find(|&&f| f.eq_ignore_ascii_case(name))
-    .copied()
-}
-
-/// Returns the expected function name given the case mode.
-/// For camelCase CSS functions, lowercase mode uses the canonical form,
-/// and uppercase mode uses the fully uppercased form.
-fn expected_name(name: &str, case: LetterCase) -> String {
-  if case == LetterCase::Lower
-    && let Some(canonical) = camel_case_canonical(name)
-  {
-    return canonical.to_string();
+/// The name `function_name` is expected to be written as.
+fn expected_name(function_name: &str, case: LetterCase) -> String {
+  let lower = function_name.to_lowercase();
+  if case == LetterCase::Lower {
+    return CAMEL_CASE_FUNCTIONS
+      .iter()
+      .find(|camel| camel.to_lowercase() == lower)
+      .map_or(lower, |camel| (*camel).to_string());
   }
-  case.apply(name)
-}
-
-/// A function name split after its first `-...-` piece, as
-/// `("-webkit-", "radial-gradient")`, or `("", name)`.  Stylelint cases the
-/// whole name; gale cases the two parts apart, so the camelCase names apply
-/// after a prefix too.
-fn split_vendor_prefix(name: &str) -> (&str, &str) {
-  // Vendor prefixes: -webkit-, -moz-, -ms-, -o-
-  // Find the second hyphen which ends the prefix
-  if let Some(pos) = name.strip_prefix('-').and_then(|rest| rest.find('-')) {
-    let prefix_end = pos + 2; // +1 for the skipped first char, +1 to include the hyphen
-    return (&name[..prefix_end], &name[prefix_end..]);
-  }
-  ("", name)
+  function_name.to_uppercase()
 }
 
 impl Check for FunctionNameCaseCheck {
   /// Flags function names not in the configured case, skipping any matched by
-  /// `ignoreFunctions`.
-  fn check(&self, tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    let is_scss = matches!(
-      ctx.syntax,
-      gale_css_parser::Syntax::Scss | gale_css_parser::Syntax::Sass | gale_css_parser::Syntax::Less
-    );
-
-    let case = self.case;
-    let ignore_fns = &self.ignore_functions;
-
+  /// `ignoreFunctions`; every declaration is read, whatever holds it.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
-    // The declarations of style rules, read whole: property through `;`.
     for decl in tree.walk_decls() {
-      if !decl.in_style_rule() {
+      if !decl.value().contains('(') || !is_standard_syntax_value(decl.value()) {
         continue;
       }
-      let decl_start = decl.span().offset;
-      let raw_value_area = decl.source_text();
-
-      // In SCSS/Less, skip values with interpolation or SCSS variables,
-      // since the actual function name may be dynamic.
-      if is_scss && (raw_value_area.contains("#{") || raw_value_area.contains('$')) {
-        continue;
-      }
-
-      // Find the value part: after the first colon
-      let value_start_in_area = match raw_value_area.find(':') {
-        Some(pos) => pos + 1,
-        None => continue,
-      };
-      let raw_value = &raw_value_area[value_start_in_area..];
-      let value_abs_start = decl_start + value_start_in_area;
-
-      // Extract function calls from the raw source value
-      for (func_name, rel_offset) in extract_function_names_with_offsets(raw_value) {
-        // Strip vendor prefix for the purpose of case checking
-        let (vendor_prefix, base_name) = split_vendor_prefix(&func_name);
-
-        // Compute the expected form
-        let expected_base = expected_name(base_name, case);
-        let expected_vendor = case.apply(vendor_prefix);
-        let expected_full = format!("{expected_vendor}{expected_base}");
-
-        if func_name == expected_full {
-          // Already in the expected case
-          continue;
+      let raw = decl.raw_value();
+      let parsed = value_parser::parse(&raw);
+      let fixable = decl.value_fixable();
+      value_parser::walk(&parsed, &mut |node| {
+        if !node.is_function() || !is_standard_syntax_function(node) {
+          return true;
         }
-
-        // Check ignoreFunctions against the original function name
-        if ignore_fns.matches(&func_name) {
-          continue;
+        let name = node.value;
+        if self.ignore_functions.matches(name) {
+          return true;
         }
-
-        // The absolute byte offset for the function name in the source
-        let abs_offset = value_abs_start + rel_offset;
-
-        let fix = Fix::new(
-          format!("Change function name to \"{expected_full}\""),
-          vec![Edit::new(
-            Span::new(abs_offset, func_name.len()),
-            &expected_full,
-          )],
-        );
-
-        let diag = Diagnostic::new(
-          NAME,
-          format!("Expected \"{func_name}\" to be \"{expected_full}\""),
-        )
-        .span(Span::new(abs_offset, func_name.len()))
-        .fix(fix);
-
+        let expected = expected_name(name, self.case);
+        if name == expected {
+          return true;
+        }
+        let span = Span::new(decl.value_start() + node.source_index, name.len());
+        let mut diag = Diagnostic::new(NAME, format!("Expected \"{name}\" to be \"{expected}\""))
+          .message_args([name, expected.as_str()])
+          .span(span);
+        if fixable {
+          diag = diag.fix(Fix::new(
+            format!("Change function name to \"{expected}\""),
+            vec![Edit::new(span, &expected)],
+          ));
+        }
         diags.push(diag);
-      }
+        true
+      });
     }
     diags
   }
-}
-
-/// Extract function names from a CSS value string, along with their byte
-/// offsets within the string.
-fn extract_function_names_with_offsets(value: &str) -> Vec<(String, usize)> {
-  let mut results = Vec::new();
-  let bytes = value.as_bytes();
-  let len = bytes.len();
-  let mut i = 0;
-
-  while i < len {
-    // Look for the start of an identifier (letter, hyphen for vendor prefix, or underscore)
-    if bytes[i].is_ascii_alphabetic() || bytes[i] == b'-' || bytes[i] == b'_' {
-      let start = i;
-      while i < len && is_word_or_hyphen_byte(bytes[i]) {
-        i += 1;
-      }
-      if i < len && bytes[i] == b'(' {
-        let name = &value[start..i];
-        results.push((name.to_string(), start));
-      }
-    } else {
-      i += 1;
-    }
-  }
-
-  results
 }
 
 #[cfg(test)]

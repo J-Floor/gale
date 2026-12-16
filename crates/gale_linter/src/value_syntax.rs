@@ -230,7 +230,14 @@ impl Parser {
   /// Skip to just past the `)` that closes the current function.
   fn skip_to_close(&mut self) {
     while self.pos < self.chars.len() && self.peek(0) != ')' {
+      let c = self.peek(0);
       self.pos += 1;
+      if c == '"' || c == '\'' {
+        while self.pos < self.chars.len() && self.peek(0) != c {
+          self.pos += if self.peek(0) == '\\' { 2 } else { 1 };
+        }
+        self.pos = (self.pos + 1).min(self.chars.len());
+      }
     }
     self.pos = (self.pos + 1).min(self.chars.len());
   }
