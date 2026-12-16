@@ -115,6 +115,7 @@ pub mod csstools_use_nesting;
 pub mod defensive_css;
 pub mod logical_css;
 pub mod plugin_browser_compat;
+pub mod scale_unlimited_declaration_strict_value;
 pub mod plugin_declaration_block_no_ignored_properties;
 pub mod plugin_no_low_performance_animation_properties;
 pub mod plugin_enforce_variable_for_property;
@@ -426,6 +427,7 @@ rules! {
   logical_css::LogicalCssRequireLogicalProperties,
   logical_css::LogicalCssRequireLogicalUnits,
   plugin_browser_compat::PluginBrowserCompat,
+  scale_unlimited_declaration_strict_value::ScaleUnlimitedDeclarationStrictValue,
   plugin_declaration_block_no_ignored_properties::PluginDeclarationBlockNoIgnoredProperties,
   plugin_no_low_performance_animation_properties::PluginNoLowPerformanceAnimationProperties,
   plugin_enforce_variable_for_property::PluginEnforceVariableForProperty,
