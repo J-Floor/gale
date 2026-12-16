@@ -111,6 +111,8 @@ pub mod number_max_precision;
 pub mod order_order;
 pub mod order_properties_alphabetical_order;
 pub mod order_properties_order;
+pub mod csstools_use_nesting;
+pub mod logical_css;
 pub mod plugin_browser_compat;
 pub mod plugin_enforce_variable_for_property;
 pub mod plugin_no_unknown_custom_properties;
@@ -410,6 +412,10 @@ rules! {
   order_order::OrderOrder,
   order_properties_alphabetical_order::OrderPropertiesAlphabeticalOrder,
   order_properties_order::OrderPropertiesOrder,
+  csstools_use_nesting::CsstoolsUseNesting,
+  logical_css::LogicalCssRequireLogicalKeywords,
+  logical_css::LogicalCssRequireLogicalProperties,
+  logical_css::LogicalCssRequireLogicalUnits,
   plugin_browser_compat::PluginBrowserCompat,
   plugin_enforce_variable_for_property::PluginEnforceVariableForProperty,
   plugin_no_unknown_custom_properties::PluginNoUnknownCustomProperties,
