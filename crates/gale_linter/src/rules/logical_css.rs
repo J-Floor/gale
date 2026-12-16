@@ -17,15 +17,35 @@ const PROPERTIES_NAME: &str = "logical-css/require-logical-properties";
 const UNITS_NAME: &str = "logical-css/require-logical-units";
 
 /// The options of all three rules: a primary `true` or `false` (which does
-/// not switch the rule off), and `ignore`; `severity` and `fix` are read by
-/// the runner or ignored, as is any other key.
-fn read_ignore(setting: &Setting) -> Result<Vec<String>, Vec<InvalidOption>> {
+/// not switch the rule off), `ignore` (names from `allowed`) and `fix`;
+/// `severity` is read by the runner, and any other key is invalid.
+fn read_ignore(setting: &Setting, allowed: &[&'static str]) -> Result<Vec<String>, Vec<InvalidOption>> {
   let mut options = setting.options();
   options.primary_value(&[Accept::True, Accept::Test(|value| value == &serde_json::Value::Bool(false))]);
-  let ignore = options.lenient_strings("ignore");
+  options.flag("fix");
+  let ignore = options.keywords("ignore", allowed);
   options.finish()?;
-  Ok(ignore)
+  Ok(ignore.into_iter().map(str::to_string).collect())
 }
+
+/// The physical properties `require-logical-properties` knows.
+const PHYSICAL_PROPERTIES: &[&str] = &[
+  "border-bottom", "border-bottom-color", "border-bottom-left-radius", "border-bottom-right-radius",
+  "border-bottom-style", "border-bottom-width", "border-left", "border-left-color",
+  "border-left-style", "border-left-width", "border-right", "border-right-color",
+  "border-right-style", "border-right-width", "border-top", "border-top-color",
+  "border-top-left-radius", "border-top-right-radius", "border-top-style", "border-top-width",
+  "bottom", "contain-intrinsic-height", "contain-intrinsic-width", "height", "left",
+  "margin-bottom", "margin-left", "margin-right", "margin-top", "max-height", "max-width",
+  "min-height", "min-width", "overflow-x", "overflow-y", "overscroll-behavior-x",
+  "overscroll-behavior-y", "padding-bottom", "padding-left", "padding-right", "padding-top",
+  "right", "scroll-margin-bottom", "scroll-margin-left", "scroll-margin-right",
+  "scroll-margin-top", "scroll-padding-bottom", "scroll-padding-left", "scroll-padding-right",
+  "scroll-padding-top", "top", "width",
+];
+
+/// The physical units `require-logical-units` knows.
+const PHYSICAL_UNITS: &[&str] = &["cqh", "cqw", "dvh", "dvw", "lvh", "lvw", "svh", "svw", "vh", "vw"];
 
 declare_rule! {
   /// Reports a physical directional keyword where a logical one exists.
@@ -69,17 +89,17 @@ pub struct LogicalUnitsCheck {
 
 impl LogicalKeywordsCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
-    Ok(Self { ignore: read_ignore(setting)? })
+    Ok(Self { ignore: read_ignore(setting, KEYWORD_PROPERTIES)? })
   }
 }
 impl LogicalPropertiesCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
-    Ok(Self { ignore: read_ignore(setting)? })
+    Ok(Self { ignore: read_ignore(setting, PHYSICAL_PROPERTIES)? })
   }
 }
 impl LogicalUnitsCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
-    Ok(Self { ignore: read_ignore(setting)? })
+    Ok(Self { ignore: read_ignore(setting, PHYSICAL_UNITS)? })
   }
 }
 

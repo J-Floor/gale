@@ -540,6 +540,14 @@ impl<'s> Options<'s> {
     }
   }
 
+  /// Declare that the rule's secondary options are an object holding only
+  /// the framework keys (`severity`, `message`, ...) and the keys read
+  /// later; any other key is then an invalid option, as it is for a plugin
+  /// that validates its options against `{ severity: [...] }`.
+  pub fn framework_keys_only(&mut self) {
+    self.takes_secondary = true;
+  }
+
   /// The secondary option `key`, validated against `possible` (every entry
   /// of an array must be accepted).  `None` when it is missing or invalid.
   pub fn value(&mut self, key: &'static str, possible: &[Accept]) -> Option<&'s Value> {

@@ -112,6 +112,7 @@ pub mod order_order;
 pub mod order_properties_alphabetical_order;
 pub mod order_properties_order;
 pub mod csstools_use_nesting;
+pub mod defensive_css;
 pub mod logical_css;
 pub mod plugin_browser_compat;
 pub mod plugin_declaration_block_no_ignored_properties;
@@ -415,6 +416,12 @@ rules! {
   order_properties_alphabetical_order::OrderPropertiesAlphabeticalOrder,
   order_properties_order::OrderPropertiesOrder,
   csstools_use_nesting::CsstoolsUseNesting,
+  defensive_css::DefensiveCssNoAccidentalHover,
+  defensive_css::DefensiveCssNoMixedVendorPrefixes,
+  defensive_css::DefensiveCssRequireBackgroundRepeat,
+  defensive_css::DefensiveCssRequireFlexWrap,
+  defensive_css::DefensiveCssRequireOverscrollBehavior,
+  defensive_css::DefensiveCssRequireScrollbarGutter,
   logical_css::LogicalCssRequireLogicalKeywords,
   logical_css::LogicalCssRequireLogicalProperties,
   logical_css::LogicalCssRequireLogicalUnits,
