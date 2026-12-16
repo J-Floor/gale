@@ -103,13 +103,7 @@ pub fn stylelint_results(results: &[LintResult]) -> Vec<StylelintResult> {
           let (mut end_line, mut end_column) = line_index.offset_to_location(diag.span.end());
           // PostCSS's `rangeBy` never ends a range at or before its start:
           // a problem at one index ends one column on, on the same line.
-          // A span cannot say that for a line break or the end of the text,
-          // so rules report those as an empty span there.
-          let at_line_end = matches!(
-            result.source.as_bytes().get(diag.span.offset),
-            None | Some(b'\n' | b'\r')
-          );
-          if diag.span.length == 0 && at_line_end {
+          if diag.span.length == 0 {
             (end_line, end_column) = (line, column + 1);
           }
           StylelintWarning {

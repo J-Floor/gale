@@ -120,7 +120,7 @@ impl Check for SelectorTypeCaseCheck {
     let mut diags = Vec::new();
     for rule in tree
       .walk_rules()
-      .filter(|rule| rule.is_standard_syntax() && !rule.in_keyframes())
+      .filter(|rule| rule.is_standard_syntax())
     {
       let prelude = rule.raw_selector();
       let first = diags.len();

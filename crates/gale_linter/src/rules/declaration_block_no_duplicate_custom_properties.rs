@@ -1,12 +1,12 @@
 use std::collections::HashSet;
 
-use gale_css_parser::Syntax;
-use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_css_parser::postcss_tree::{DeclRef, NodeRef, PostcssTree};
+use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+use crate::standard_syntax::is_standard_syntax_property;
 
 const NAME: &str = "declaration-block-no-duplicate-custom-properties";
 
@@ -39,34 +39,34 @@ impl DeclarationBlockNoDuplicateCustomPropertiesCheck {
 }
 
 impl Check for DeclarationBlockNoDuplicateCustomPropertiesCheck {
-  /// Flags a custom property declared more than once in the same style
-  /// rule.  Interpolated names are skipped, as they cannot be resolved.
-  fn check(&self, tree: &PostcssTree, context: &RuleContext) -> Vec<Diagnostic> {
-    let is_preprocessor = !matches!(context.syntax, Syntax::Css);
+  /// Flags a custom property declared more than once in the same block, at
+  /// the repeated name.  Interpolated names are skipped, as they cannot be
+  /// resolved.
+  fn check(&self, tree: &PostcssTree, _context: &RuleContext) -> Vec<Diagnostic> {
+    let mut blocks: Vec<Vec<DeclRef>> =
+      vec![tree.root_nodes().filter_map(NodeRef::as_decl).collect()];
+    blocks.extend(
+      tree
+        .walk()
+        .filter(|node| node.as_rule().is_some() || node.as_at_rule().is_some())
+        .map(|node| node.child_decls().collect()),
+    );
     let mut diagnostics = Vec::new();
-    for rule in tree.walk_rules() {
+    for block in blocks {
       let mut seen = HashSet::new();
-      for decl in rule.child_decls() {
+      for decl in block {
         let prop = decl.prop();
-        if !prop.starts_with("--") {
-          continue;
-        }
-        // Skip properties with SCSS/Less interpolation: the actual name
-        // cannot be resolved, so duplicate detection would produce false
-        // positives.
-        if is_preprocessor && prop.contains("#{") {
-          continue;
-        }
-        if self.ignore_properties.matches(prop) {
+        if !is_standard_syntax_property(prop)
+          || !prop.starts_with("--")
+          || self.ignore_properties.matches(prop)
+        {
           continue;
         }
         if !seen.insert(prop) {
           diagnostics.push(
-            Diagnostic::new(
-              NAME,
-              format!("Duplicate custom property \"{prop}\""),
-            )
-            .span(decl.span()),
+            Diagnostic::new(NAME, format!("Duplicate custom property \"{prop}\""))
+              .message_args([prop])
+              .span(Span::new(decl.prop_start(), prop.len())),
           );
         }
       }

@@ -14,7 +14,7 @@ fn is_at_rule_named(node: NodeRef, name: &str) -> bool {
 
 /// Where stylelint-scss reports: the character just after the statement.
 fn after_statement(node: NodeRef) -> Span {
-  Span::new(node.span().end(), 1)
+  Span::new(node.span().end(), 0)
 }
 
 /// `always-last-in-chain`: no newline between a statement and an `@else`

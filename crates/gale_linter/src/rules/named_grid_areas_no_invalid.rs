@@ -1,11 +1,11 @@
-use std::collections::HashMap;
-
 use gale_css_parser::postcss_tree::PostcssTree;
+use gale_css_parser::value_parser::{self, NodeKind};
 use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+use crate::standard_syntax::is_standard_syntax_value;
 
 const NAME: &str = "named-grid-areas-no-invalid";
 
@@ -38,141 +38,117 @@ impl NamedGridAreasNoInvalidCheck {
   }
 }
 
-impl Check for NamedGridAreasNoInvalidCheck {
-  /// Flags `grid-template-areas` whose rows differ in cell count or whose named
-  /// areas do not form contiguous rectangles.
-  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
-    for decl in tree.walk_decls() {
-      if decl.prop().eq_ignore_ascii_case("grid-template-areas") {
-        check_areas(decl.value().trim(), decl.span(), &mut diagnostics);
-      }
-    }
-    diagnostics
-  }
+/// One string of a grid template: its cells and where it sits in the value.
+struct Area<'a> {
+  values: Vec<&'a str>,
+  index: usize,
+  end_index: usize,
 }
 
-/// Check the value of one `grid-template-areas` declaration, reporting at
-/// `span`.
-fn check_areas(value: &str, span: Span, diagnostics: &mut Vec<Diagnostic>) {
-  {
-    if value.eq_ignore_ascii_case("none") {
-      return;
-    }
-
-    // Parse rows: each quoted string is a row
-    let rows = parse_grid_rows(value);
-    if rows.is_empty() {
-      return;
-    }
-
-    // Check all rows have the same number of columns
-    let col_count = rows[0].len();
-    for (i, row) in rows.iter().enumerate() {
-      if row.len() != col_count {
-        diagnostics.push(
-          Diagnostic::new(
-            NAME,
-            format!(
-              "Expected row {} to have {} cell tokens but found {}",
-              i + 1,
-              col_count,
-              row.len()
-            ),
-          )
-          .span(span),
-        );
-        // If row counts don't match, skip rectangle check
-        return;
-      }
-    }
-
-    // Check that each named area forms a rectangle.
-    // Collect positions of each named area, in the order the areas first
-    // appear so that the reports come in a stable order.
-    let mut areas: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
-    let mut order = Vec::new();
-    for (row_idx, row) in rows.iter().enumerate() {
-      for (col_idx, cell) in row.iter().enumerate() {
-        if *cell != "." {
-          let positions = areas.entry(cell).or_default();
-          if positions.is_empty() {
-            order.push(*cell);
-          }
-          positions.push((row_idx, col_idx));
-        }
-      }
-    }
-
-    for name in order {
-      if !is_rectangle(&areas[name]) {
-        diagnostics.push(
-          Diagnostic::new(
-            NAME,
-            format!("Named grid area \"{}\" does not form a rectangle", name),
-          )
-          .span(span),
-        );
-      }
-    }
-  }
-}
-
-/// Parse grid-template-areas value into rows of cell tokens.
-/// Each quoted string (single or double quotes) is a row.
-/// Within each row, tokens are separated by whitespace.
-fn parse_grid_rows(value: &str) -> Vec<Vec<&str>> {
-  let mut rows = Vec::new();
-  let mut chars = value.char_indices();
-
-  while let Some((i, ch)) = chars.next() {
-    if ch == '"' || ch == '\'' {
-      let quote = ch;
-      let start = i + 1;
-      let mut end = start;
-      for (j, c) in chars.by_ref() {
-        if c == quote {
-          end = j;
-          break;
-        }
-      }
-      let row_str = &value[start..end];
-      let tokens: Vec<&str> = row_str.split_whitespace().collect();
-      if !tokens.is_empty() {
-        rows.push(tokens);
-      }
-    }
-  }
-
-  rows
-}
-
-/// Check if a set of (row, col) positions forms a contiguous rectangle.
-fn is_rectangle(positions: &[(usize, usize)]) -> bool {
-  if positions.is_empty() {
-    return true;
-  }
-
-  let min_row = positions.iter().map(|p| p.0).min().unwrap();
-  let max_row = positions.iter().map(|p| p.0).max().unwrap();
-  let min_col = positions.iter().map(|p| p.1).min().unwrap();
-  let max_col = positions.iter().map(|p| p.1).max().unwrap();
-
-  let expected_count = (max_row - min_row + 1) * (max_col - min_col + 1);
-  if positions.len() != expected_count {
-    return false;
-  }
-
-  // Verify all positions within the bounding box are present
-  for row in min_row..=max_row {
-    for col in min_col..=max_col {
-      if !positions.contains(&(row, col)) {
+/// Stylelint's `isContiguousAndRectangular`: every pair of rows that both
+/// hold `name` hold it in the same columns.
+fn is_contiguous_and_rectangular(areas: &[Vec<&str>], name: &str) -> bool {
+  let columns: Vec<Vec<usize>> = areas
+    .iter()
+    .map(|row| {
+      row
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| **cell == name)
+        .map(|(column, _)| column)
+        .collect()
+    })
+    .collect();
+  for (i, x) in columns.iter().enumerate() {
+    for y in &columns[i + 1..] {
+      if !x.is_empty() && !y.is_empty() && x != y {
         return false;
       }
     }
   }
-
   true
+}
+
+impl Check for NamedGridAreasNoInvalidCheck {
+  /// Flags `grid`, `grid-template` and `grid-template-areas` values whose
+  /// strings are empty, differ in their number of cells, or name an area
+  /// that is not one rectangle, at the offending string.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for decl in tree.walk_decls() {
+      let prop = decl.prop().to_ascii_lowercase();
+      if !matches!(prop.as_str(), "grid" | "grid-template" | "grid-template-areas") {
+        continue;
+      }
+      let value = decl.value();
+      if !is_standard_syntax_value(value) || value.trim().eq_ignore_ascii_case("none") {
+        continue;
+      }
+      let start = decl.value_start();
+      let complain = |message: String, args: &[&str], area: (usize, usize)| {
+        Diagnostic::new(NAME, message)
+          .message_args(args.iter().copied())
+          .span(Span::new(start + area.0, area.1 - area.0))
+      };
+      let parsed = value_parser::parse(value);
+      let mut areas: Vec<Area> = Vec::new();
+      let mut reported = false;
+      value_parser::walk(&parsed, &mut |node| {
+        if node.kind != NodeKind::String {
+          return true;
+        }
+        if node.value.is_empty() {
+          diagnostics.push(complain(
+            "Expected cell token within string".to_string(),
+            &[],
+            (node.source_index, node.source_end_index),
+          ));
+          reported = true;
+          return true;
+        }
+        areas.push(Area {
+          values: node.value.split_whitespace().collect(),
+          index: node.source_index,
+          end_index: node.source_end_index,
+        });
+        true
+      });
+      if reported {
+        continue;
+      }
+      let Some(first) = areas.first() else { continue };
+      if let Some(uneven) = areas.iter().find(|area| area.values.len() != first.values.len()) {
+        diagnostics.push(complain(
+          "Expected same number of cell tokens in each string".to_string(),
+          &[],
+          (uneven.index, uneven.end_index),
+        ));
+        continue;
+      }
+      let rows: Vec<Vec<&str>> = areas.iter().map(|area| area.values.clone()).collect();
+      let mut names: Vec<&str> = Vec::new();
+      for cell in rows.iter().flatten() {
+        if *cell != "." && !names.contains(cell) {
+          names.push(cell);
+        }
+      }
+      let mut broken: Vec<&str> = names
+        .into_iter()
+        .filter(|name| !is_contiguous_and_rectangular(&rows, name))
+        .collect();
+      broken.sort_unstable();
+      for name in broken {
+        if let Some(area) = areas.iter().find(|area| area.values.contains(&name)) {
+          diagnostics.push(complain(
+            format!("Expected single filled-in rectangle for \"{name}\""),
+            &[name],
+            (area.index, area.end_index),
+          ));
+        }
+      }
+    }
+    diagnostics
+  }
 }
 
 #[cfg(test)]
