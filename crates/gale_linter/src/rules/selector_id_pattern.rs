@@ -1,7 +1,7 @@
 use gale_css_parser::postcss_tree::PostcssTree;
 use gale_css_parser::selector::postcss::{self, Kind};
-use gale_diagnostics::Span;
 use gale_diagnostics::Diagnostic;
+use gale_diagnostics::Span;
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Pattern, Setting};

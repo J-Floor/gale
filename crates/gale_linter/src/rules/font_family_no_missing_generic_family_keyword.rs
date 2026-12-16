@@ -2,10 +2,10 @@ use gale_css_parser::postcss_tree::{NodeRef, PostcssTree};
 use gale_diagnostics::{Diagnostic, Span};
 
 use crate::data::is_css_wide_keyword;
-use crate::standard_syntax::is_standard_syntax_value;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+use crate::standard_syntax::is_standard_syntax_value;
 
 use super::font_family_name_quotes::{find_font_family, is_font_family_keyword};
 
@@ -136,10 +136,9 @@ impl Check for FontFamilyNoMissingGenericFamilyKeywordCheck {
       let Some(last) = families.last() else {
         continue;
       };
-      if families
-        .iter()
-        .any(|family| family.quote.is_none() && is_font_family_keyword(&family.name.to_ascii_lowercase()))
-      {
+      if families.iter().any(|family| {
+        family.quote.is_none() && is_font_family_keyword(&family.name.to_ascii_lowercase())
+      }) {
         continue;
       }
       if families
@@ -150,7 +149,8 @@ impl Check for FontFamilyNoMissingGenericFamilyKeywordCheck {
       }
       let start = decl.value_start() + last.source_index;
       diagnostics.push(
-        Diagnostic::new(NAME, "Missing generic font family").span(Span::new(start, last.raw_name().len())),
+        Diagnostic::new(NAME, "Missing generic font family")
+          .span(Span::new(start, last.raw_name().len())),
       );
     }
     diagnostics
@@ -173,8 +173,8 @@ mod tests {
     let rule = configured(&FontFamilyNoMissingGenericFamilyKeyword, None);
     let diags = check(&*rule, "body { font-family: Arial, Helvetica; }");
     assert_eq!(diags.len(), 1);
-    assert!(diags[0].message.contains("missing generic font family"));
-    assert_eq!(diags[0].span, Span::new(7, 30));
+    assert_eq!(diags[0].message, "Missing generic font family");
+    assert_eq!(diags[0].span, Span::new(27, 9));
   }
 
   #[test]

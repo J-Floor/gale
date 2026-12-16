@@ -200,7 +200,7 @@ describe("formatter config key", () => {
     const result = runGale(["a.css"], { cwd: project.dir });
     // The compact formatter prints the absolute path, as Stylelint's does.
     expect(result.stdout).toBe(
-      `${reportedPath(project.dir, "a.css")}: line 1, col 3, error - Unexpected empty block (block-no-empty)\n`,
+      `${reportedPath(project.dir, "a.css")}: line 1, col 3, error - Empty block (block-no-empty)\n`,
     );
   });
 

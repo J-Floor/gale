@@ -44,8 +44,8 @@ decision; a ❌ under Stylelint is something Gale adds on top.
 | `scss/no-global-function-names` autofix | Rename `map-get()` to `map.get()` and add the `@use` it needs | ✅ Calls whose arguments change, such as `darken()`, are reported without a fix | ❌ Report only |
 | `order/*` rules | Rules from `stylelint-order` | ✅ 3 rules built in | ✅ Via plugin |
 | `gale/*` rules | Gale's own rules: `gale/no-ineffective-declarations` reports declarations their block switches off, and `gale/scss-no-import` reports Sass `@import`, which Dart Sass 3 removes | ✅ | ❌ |
-| `plugin/*` declarative meta-rules | Design-token enforcement, custom-property analysis, file headers, browser compat | ✅ 5 rules | ❌ Requires a custom JS plugin |
-| Vendor plugin rules | `csstools/value-no-unknown-custom-properties`, `material/no-prefixes`, `spectrum-tools/no-unknown-custom-properties` | ✅ 3 rules built in | ✅ Via the respective plugins |
+| `plugin/*` declarative meta-rules | Design-token enforcement, custom-property analysis, file headers, browser compat | ✅ 8 rules | ❌ Requires a custom JS plugin |
+| Vendor plugin rules | `csstools/value-no-unknown-custom-properties`, `material/no-prefixes`, `spectrum-tools/no-unknown-custom-properties` | ✅ 14 rules built in | ✅ Via the respective plugins |
 | Arbitrary JavaScript plugins | Load any `stylelint-*` plugin from npm | ❌ Intentional: JS is not executed | ✅ |
 | `prettier/prettier` | Report Prettier formatting diffs as lint warnings | ❌ Intentional: run Prettier separately | ✅ Via plugin |
 | Rule severity per rule | `"error"` / `"warning"` and the `{ severity }` secondary option | ✅ | ✅ |

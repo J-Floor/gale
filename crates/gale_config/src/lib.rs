@@ -34,5 +34,5 @@ pub(crate) use presets::{recommended_rule_names, resolve_preset};
 pub(crate) use raw::{ConfigFile, ConfigOverride, RuleConfigValue};
 pub use root_config::{RootConfig, RootConfigError};
 pub use rule_set::{RunSettings, WithoutConfig};
-pub use strict::{is_strict, set_strict, strict_failures, warn};
 pub use skipped::{ConfigWarning, SkippedRuleWarnings, unsupported_plugin_warnings};
+pub use strict::{is_strict, set_strict, strict_failures, warn};

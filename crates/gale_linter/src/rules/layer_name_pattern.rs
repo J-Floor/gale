@@ -61,7 +61,9 @@ impl Check for LayerNamePatternCheck {
           self.check_word(node, base, &mut diags);
           true
         });
-      } else if at.name().eq_ignore_ascii_case("import") && params.to_ascii_lowercase().contains("layer(") {
+      } else if at.name().eq_ignore_ascii_case("import")
+        && params.to_ascii_lowercase().contains("layer(")
+      {
         let parsed = value_parser::parse(&params);
         value_parser::walk(&parsed, &mut |node| {
           if node.is_function() && node.value.eq_ignore_ascii_case("layer") {
@@ -87,7 +89,10 @@ impl LayerNamePatternCheck {
     diags.push(
       Diagnostic::new(
         NAME,
-        format!("Expected \"{}\" to match pattern \"{pattern_str}\"", node.value),
+        format!(
+          "Expected \"{}\" to match pattern \"{pattern_str}\"",
+          node.value
+        ),
       )
       .span(Span::new(base + node.source_index, node.value.len()))
       .message_args([node.value, pattern_str]),
@@ -128,16 +133,17 @@ mod tests {
   }
 
   #[test]
-  fn reports_bad_segment_in_dotted_name() {
+  fn reports_a_dotted_name_as_one_word() {
     let d = layer("base.myUtils");
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("myUtils"));
-    assert_eq!((d[0].span.offset, d[0].span.length), (12, 7));
+    assert!(d[0].message.contains("base.myUtils"));
+    assert_eq!((d[0].span.offset, d[0].span.length), (7, 12));
   }
 
   #[test]
-  fn allows_kebab_case_dotted_name() {
-    assert!(layer("base.utilities").is_empty());
+  fn allows_kebab_case_dotted_name_with_the_standard_pattern() {
+    let standard = "^([a-z][a-z0-9]*)([.-][a-z0-9]+)*$";
+    assert!(check(json!(standard), "@layer base.utilities;").is_empty());
   }
 
   #[test]

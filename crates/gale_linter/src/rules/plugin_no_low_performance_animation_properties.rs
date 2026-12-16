@@ -45,25 +45,99 @@ impl PluginNoLowPerformanceAnimationPropertiesCheck {
 }
 
 const LAYOUT: &[&str] = &[
-  "position", "top", "bottom", "left", "right", "inset-block-start", "inset-block-end",
-  "inset-inline-start", "inset-inline-end", "width", "height", "inline-size", "block-size",
-  "min-height", "max-height", "max-width", "min-width", "min-block-size", "max-block-size",
-  "min-inline-size", "max-inline-size", "padding", "padding-bottom", "padding-left",
-  "padding-right", "padding-top", "padding-block-end", "padding-inline-start",
-  "padding-inline-end", "padding-block-start", "margin", "margin-bottom", "margin-left",
-  "margin-right", "margin-top", "margin-block-end", "margin-inline-start", "margin-inline-end",
-  "margin-block-start", "display", "border-width", "border-spacing", "border-collapse", "border",
-  "font", "font-size", "font-family", "font-weight", "font-style", "float", "overflow-y",
-  "overflow-x", "overflow", "overflow-block", "overflow-inline", "line-height", "vertical-align",
-  "clear", "white-space", "list-style", "list-style-type", "zoom", "content", "box-sizing",
-  "text-shadow", "text-align", "text-indent", "text-transform", "text-overflow", "word-wrap",
-  "letter-spacing", "appearance", "direction",
+  "position",
+  "top",
+  "bottom",
+  "left",
+  "right",
+  "inset-block-start",
+  "inset-block-end",
+  "inset-inline-start",
+  "inset-inline-end",
+  "width",
+  "height",
+  "inline-size",
+  "block-size",
+  "min-height",
+  "max-height",
+  "max-width",
+  "min-width",
+  "min-block-size",
+  "max-block-size",
+  "min-inline-size",
+  "max-inline-size",
+  "padding",
+  "padding-bottom",
+  "padding-left",
+  "padding-right",
+  "padding-top",
+  "padding-block-end",
+  "padding-inline-start",
+  "padding-inline-end",
+  "padding-block-start",
+  "margin",
+  "margin-bottom",
+  "margin-left",
+  "margin-right",
+  "margin-top",
+  "margin-block-end",
+  "margin-inline-start",
+  "margin-inline-end",
+  "margin-block-start",
+  "display",
+  "border-width",
+  "border-spacing",
+  "border-collapse",
+  "border",
+  "font",
+  "font-size",
+  "font-family",
+  "font-weight",
+  "font-style",
+  "float",
+  "overflow-y",
+  "overflow-x",
+  "overflow",
+  "overflow-block",
+  "overflow-inline",
+  "line-height",
+  "vertical-align",
+  "clear",
+  "white-space",
+  "list-style",
+  "list-style-type",
+  "zoom",
+  "content",
+  "box-sizing",
+  "text-shadow",
+  "text-align",
+  "text-indent",
+  "text-transform",
+  "text-overflow",
+  "word-wrap",
+  "letter-spacing",
+  "appearance",
+  "direction",
 ];
 
 const PAINT: &[&str] = &[
-  "color", "border-color", "border-style", "border-radius", "visibility", "text-decoration",
-  "background", "background-color", "background-size", "background-image", "background-position",
-  "background-repeat", "outline", "outline-style", "outline-width", "outline-color", "box-shadow",
+  "color",
+  "border-color",
+  "border-style",
+  "border-radius",
+  "visibility",
+  "text-decoration",
+  "background",
+  "background-color",
+  "background-size",
+  "background-image",
+  "background-position",
+  "background-repeat",
+  "outline",
+  "outline-style",
+  "outline-width",
+  "outline-color",
+  "box-shadow",
 ];
 
 /// `cssTimingFunctionsRE`: `^linear|ease|ease-in|...|frames.*`, which is a
@@ -71,8 +145,15 @@ const PAINT: &[&str] = &[
 fn is_timing_function(value: &str) -> bool {
   value.starts_with("linear")
     || [
-      "ease", "ease-in", "ease-out", "ease-in-out", "cubic-bezier", "step-start", "step-end",
-      "steps", "frames",
+      "ease",
+      "ease-in",
+      "ease-out",
+      "ease-in-out",
+      "cubic-bezier",
+      "step-start",
+      "step-end",
+      "steps",
+      "frames",
     ]
     .iter()
     .any(|name| value.contains(name))
@@ -93,7 +174,9 @@ impl PluginNoLowPerformanceAnimationPropertiesCheck {
   /// Whether `value` (unprefixed) is a property to reject.
   fn rejects(&self, value: &str, allow_all: bool) -> bool {
     !self.ignored.iter().any(|name| name == value)
-      && (LAYOUT.contains(&value) || (!self.layout_only && PAINT.contains(&value)) || (allow_all && value == "all"))
+      && (LAYOUT.contains(&value)
+        || (!self.layout_only && PAINT.contains(&value))
+        || (allow_all && value == "all"))
   }
 }
 
@@ -128,7 +211,10 @@ impl Check for PluginNoLowPerformanceAnimationPropertiesCheck {
         let mut next = decl.node().next();
         let mut overridden = false;
         while let Some(node) = next {
-          if node.as_decl().is_some_and(|sibling| sibling.prop() == "transition-property") {
+          if node
+            .as_decl()
+            .is_some_and(|sibling| sibling.prop() == "transition-property")
+          {
             overridden = true;
             break;
           }
@@ -169,7 +255,10 @@ impl Check for PluginNoLowPerformanceAnimationPropertiesCheck {
         }
       }
     }
-    for at_rule in tree.walk_at_rules().filter(|at| at.name().eq_ignore_ascii_case("keyframes")) {
+    for at_rule in tree
+      .walk_at_rules()
+      .filter(|at| at.name().eq_ignore_ascii_case("keyframes"))
+    {
       for decl in at_rule.node().walk_decls() {
         if self.rejects(autoprefixable::unprefixed(decl.prop()), false) {
           diagnostics.push(

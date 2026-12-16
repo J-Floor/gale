@@ -49,10 +49,18 @@ impl PerProperty {
       Value::Null => Self::default(),
       Value::Object(map) => Self {
         fallback: map.get("").map(list),
-        by_key: map.iter().filter(|(key, _)| !key.is_empty()).map(|(key, value)| (key.clone(), list(value))).collect(),
+        by_key: map
+          .iter()
+          .filter(|(key, _)| !key.is_empty())
+          .map(|(key, value)| (key.clone(), list(value)))
+          .collect(),
         given: true,
       },
-      other => Self { fallback: Some(list(other)), by_key: HashMap::new(), given: true },
+      other => Self {
+        fallback: Some(list(other)),
+        by_key: HashMap::new(),
+        given: true,
+      },
     }
   }
 
@@ -123,22 +131,36 @@ fn is_scalar(value: &Value) -> bool {
 }
 
 fn is_scalar_list(value: &Value) -> bool {
-  is_scalar(value) || value.as_array().is_some_and(|items| items.iter().all(is_scalar))
+  is_scalar(value)
+    || value
+      .as_array()
+      .is_some_and(|items| items.iter().all(is_scalar))
 }
 
 fn is_scalar_lists(value: &Value) -> bool {
-  value.as_object().is_some_and(|map| map.values().all(is_scalar_list))
+  value
+    .as_object()
+    .is_some_and(|map| map.values().all(is_scalar_list))
 }
 
 fn is_flags(value: &Value) -> bool {
-  value.is_boolean() || value.is_null() || value.as_object().is_some_and(|map| map.values().all(Value::is_boolean))
+  value.is_boolean()
+    || value.is_null()
+    || value
+      .as_object()
+      .is_some_and(|map| map.values().all(Value::is_boolean))
 }
 
 fn parse_flag(value: Option<&Value>, default: bool) -> Flag {
   match value {
     None | Some(Value::Null) => Flag::All(default),
     Some(Value::Bool(on)) => Flag::All(*on),
-    Some(Value::Object(map)) => Flag::Per(map.iter().filter_map(|(key, value)| value.as_bool().map(|on| (key.clone(), on))).collect()),
+    Some(Value::Object(map)) => Flag::Per(
+      map
+        .iter()
+        .filter_map(|(key, value)| value.as_bool().map(|on| (key.clone(), on)))
+        .collect(),
+    ),
     Some(_) => Flag::All(default),
   }
 }
@@ -159,7 +181,8 @@ impl StrictValueCheck {
       })
       .unwrap_or_default();
     let flags = Accept::Test(is_flags);
-    let lists = Accept::Test(|value| is_scalar_list(value) || is_scalar_lists(value) || value.is_null());
+    let lists =
+      Accept::Test(|value| is_scalar_list(value) || is_scalar_lists(value) || value.is_null());
     let ignore_variables = options.value("ignoreVariables", &[flags]);
     let ignore_functions = options.value("ignoreFunctions", &[flags]);
     let ignore_keywords = options.value("ignoreKeywords", &[lists]);
@@ -168,10 +191,17 @@ impl StrictValueCheck {
       "ignoreAtRules",
       &[Accept::Test(|value| {
         is_scalar_list(value)
-          || value.as_object().is_some_and(|map| map.values().all(|v| v.is_boolean() || is_scalar_list(v)))
+          || value
+            .as_object()
+            .is_some_and(|map| map.values().all(|v| v.is_boolean() || is_scalar_list(v)))
       })],
     );
-    for unsupported in ["expandShorthand", "recurseLonghand", "autoFixFunc", "message"] {
+    for unsupported in [
+      "expandShorthand",
+      "recurseLonghand",
+      "autoFixFunc",
+      "message",
+    ] {
       let given = setting
         .secondary()
         .and_then(|secondary| secondary.get(unsupported))
@@ -191,7 +221,10 @@ impl StrictValueCheck {
             let matches = match value {
               Value::Bool(true) => vec![AtRuleMatch::Always],
               Value::Bool(false) => Vec::new(),
-              Value::Array(items) => items.iter().map(|item| AtRuleMatch::Pattern(scalar(item))).collect(),
+              Value::Array(items) => items
+                .iter()
+                .map(|item| AtRuleMatch::Pattern(scalar(item)))
+                .collect(),
               other => vec![AtRuleMatch::Pattern(scalar(other))],
             };
             (key.clone(), matches)
@@ -206,8 +239,12 @@ impl StrictValueCheck {
       entries,
       ignore_variables: parse_flag(ignore_variables, true),
       ignore_functions: parse_flag(ignore_functions, true),
-      ignore_keywords: ignore_keywords.map(PerProperty::from_value).unwrap_or_default(),
-      ignore_values: ignore_values.map(PerProperty::from_value).unwrap_or_default(),
+      ignore_keywords: ignore_keywords
+        .map(PerProperty::from_value)
+        .unwrap_or_default(),
+      ignore_values: ignore_values
+        .map(PerProperty::from_value)
+        .unwrap_or_default(),
       ignore_at_rules: at_rules,
     })
   }
@@ -296,7 +333,11 @@ impl StrictValueCheck {
       if let Some(at_rule) = parent.as_at_rule() {
         let params = at_rule.params().trim();
         let name = at_rule.name().trim();
-        found.push(if params.is_empty() { format!("@{name}") } else { format!("@{name} {params}") });
+        found.push(if params.is_empty() {
+          format!("@{name}")
+        } else {
+          format!("@{name} {params}")
+        });
       }
       current = parent.parent();
     }
@@ -315,7 +356,9 @@ impl StrictValueCheck {
         .filter(|(_, matches)| {
           matches.iter().any(|item| match item {
             AtRuleMatch::Always => true,
-            AtRuleMatch::Pattern(text) => value_matcher(text).is_some_and(|regex| pattern::is_match(&regex, property)),
+            AtRuleMatch::Pattern(text) => {
+              value_matcher(text).is_some_and(|regex| pattern::is_match(&regex, property))
+            }
           })
         })
         .map(|(key, _)| key.clone())
@@ -327,33 +370,52 @@ impl StrictValueCheck {
     let ancestors = Self::at_rule_ancestors(node);
     !ancestors.is_empty()
       && wanted.iter().any(|name| {
-        value_matcher(name).is_some_and(|regex| ancestors.iter().any(|ancestor| pattern::is_match(&regex, ancestor)))
+        value_matcher(name).is_some_and(|regex| {
+          ancestors
+            .iter()
+            .any(|ancestor| pattern::is_match(&regex, ancestor))
+        })
       })
   }
 
   /// The plugin's per-value test: whether `value` of `decl`, checked for
   /// the configured `entry`, is reported.
-  fn violates(&self, decl: DeclRef, entry: &str, value: &str, module_values: &Option<Arc<Regex>>) -> Option<(String, String)> {
+  fn violates(
+    &self,
+    decl: DeclRef,
+    entry: &str,
+    value: &str,
+    module_values: &Option<Arc<Regex>>,
+  ) -> Option<(String, String)> {
     if self.in_ignored_at_rule(decl.node(), decl.prop()) {
       return None;
     }
-    let (mut valid_variable, mut valid_function, mut valid_keyword, mut valid_value) = (false, false, false, false);
+    let (mut valid_variable, mut valid_function, mut valid_keyword, mut valid_value) =
+      (false, false, false, false);
     if self.ignore_variables.any() && self.ignore_variables.applies(entry) {
-      valid_variable = test(&VARIABLE, value) || module_values.as_ref().is_some_and(|regex| pattern::is_match(regex, value));
+      valid_variable = test(&VARIABLE, value)
+        || module_values
+          .as_ref()
+          .is_some_and(|regex| pattern::is_match(regex, value));
     }
     if self.ignore_functions.any() && !valid_variable && self.ignore_functions.applies(entry) {
       valid_function = test(&FUNCTION, value);
     }
-    if self.ignore_keywords.given && (!valid_variable || !valid_function) {
-      if let Some(list) = self.ignore_keywords.for_entry(entry) {
-        let source = format!("^{}$", list.join("$|^"));
-        valid_keyword = Regex::new(&source).is_ok_and(|regex| test(&regex, value));
-      }
+    if self.ignore_keywords.given
+      && (!valid_variable || !valid_function)
+      && let Some(list) = self.ignore_keywords.for_entry(entry)
+    {
+      let source = format!("^{}$", list.join("$|^"));
+      valid_keyword = Regex::new(&source).is_ok_and(|regex| test(&regex, value));
     }
-    if self.ignore_values.given && (!valid_variable || !valid_function || !valid_keyword) {
-      if let Some(list) = self.ignore_values.for_entry(entry) {
-        valid_value = list.iter().filter_map(|item| value_matcher(item)).any(|regex| pattern::is_match(&regex, value));
-      }
+    if self.ignore_values.given
+      && (!valid_variable || !valid_function || !valid_keyword)
+      && let Some(list) = self.ignore_values.for_entry(entry)
+    {
+      valid_value = list
+        .iter()
+        .filter_map(|item| value_matcher(item))
+        .any(|regex| pattern::is_match(&regex, value));
     }
     if valid_variable || valid_function || valid_keyword || valid_value {
       return None;
@@ -368,7 +430,10 @@ impl StrictValueCheck {
     if self.ignore_keywords.given && self.ignore_keywords.for_entry(entry).is_some() {
       kinds.push("keyword");
     }
-    if !kinds.contains(&"keyword") && self.ignore_values.given && self.ignore_values.for_entry(entry).is_some() {
+    if !kinds.contains(&"keyword")
+      && self.ignore_values.given
+      && self.ignore_values.for_entry(entry).is_some()
+    {
       kinds.push("keyword");
     }
     Some((list_kinds(&kinds), value.to_string()))
@@ -386,34 +451,59 @@ impl Check for StrictValueCheck {
       let names: Vec<String> = tree
         .walk_at_rules()
         .filter(|at| at.name() == "value")
-        .map(|at| at.params().split(':').next().unwrap_or("").trim().to_string())
+        .map(|at| {
+          at.params()
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string()
+        })
         .collect();
       pattern::compile(&format!("^-?(:?{})$", names.join("|"))).ok()
     } else {
       None
     };
     for entry in &self.entries {
-      let matcher = if pattern::split_literal(entry).is_some() { pattern::compile(entry).ok() } else { None };
+      let matcher = if pattern::split_literal(entry).is_some() {
+        pattern::compile(entry).ok()
+      } else {
+        None
+      };
       for decl in tree.walk_decls() {
         let (prop, value) = (decl.prop(), decl.value());
         if test(&SKIPPED_PROPERTY, prop) {
           continue;
         }
-        let selected = prop == entry || matcher.as_ref().is_some_and(|regex| pattern::is_match(regex, prop));
+        let selected = prop == entry
+          || matcher
+            .as_ref()
+            .is_some_and(|regex| pattern::is_match(regex, prop));
         if !selected {
           continue;
         }
         let parts = split_spaces(value);
-        let candidates: Vec<String> = if parts.len() > 1 { parts } else { vec![value.to_string()] };
+        let candidates: Vec<String> = if parts.len() > 1 {
+          parts
+        } else {
+          vec![value.to_string()]
+        };
         for candidate in candidates {
           // `r || s`: an empty part is checked as the whole value.
-          let candidate = if candidate.is_empty() { value.to_string() } else { candidate };
+          let candidate = if candidate.is_empty() {
+            value.to_string()
+          } else {
+            candidate
+          };
           if let Some((kinds, shown)) = self.violates(decl, entry, &candidate, &module_values) {
             let span = decl.span();
             diagnostics.push(
-              Diagnostic::new(NAME, format!("Expected {kinds} for \"{shown}\" of \"{prop}\""))
-                .message_args([kinds.as_str(), shown.as_str(), prop])
-                .span(Span::new(span.offset, span.length.saturating_sub(1))),
+              Diagnostic::new(
+                NAME,
+                format!("Expected {kinds} for \"{shown}\" of \"{prop}\""),
+              )
+              .message_args([kinds.as_str(), shown.as_str(), prop])
+              .span(Span::new(span.offset, span.length.saturating_sub(1))),
             );
             break;
           }

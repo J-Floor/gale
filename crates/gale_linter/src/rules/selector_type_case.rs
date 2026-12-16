@@ -118,10 +118,7 @@ impl Check for SelectorTypeCaseCheck {
     let case = self.case;
 
     let mut diags = Vec::new();
-    for rule in tree
-      .walk_rules()
-      .filter(|rule| rule.is_standard_syntax())
-    {
+    for rule in tree.walk_rules().filter(|rule| rule.is_standard_syntax()) {
       let prelude = rule.raw_selector();
       let first = diags.len();
       let clean = postcss::strip_comments(&prelude);

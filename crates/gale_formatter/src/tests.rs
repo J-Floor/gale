@@ -148,8 +148,9 @@ fn an_empty_span_at_a_line_end_ends_one_column_on() {
     .collect();
   assert!(ends.contains(&(1, 5, Some(1), Some(6))), "{ends:?}");
   assert!(ends.contains(&(2, 5, Some(2), Some(6))), "{ends:?}");
-  // Elsewhere an empty span still ends where it starts.
-  assert!(ends.contains(&(1, 1, Some(1), Some(1))), "{ends:?}");
+  // PostCSS's `rangeBy` never ends a range at or before its start, so an
+  // empty span anywhere ends one column on.
+  assert!(ends.contains(&(1, 1, Some(1), Some(2))), "{ends:?}");
 }
 
 #[test]

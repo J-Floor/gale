@@ -45,8 +45,6 @@ pub fn is_experimental_html_element(name: &str) -> bool {
   lookup(EXPERIMENTAL_HTML_ELEMENTS, name)
 }
 
-
-
 static KNOWN_HTML_ELEMENTS: &[&str] = &[
   "a",
   "abbr",

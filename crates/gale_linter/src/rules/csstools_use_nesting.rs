@@ -42,12 +42,15 @@ impl CsstoolsUseNestingCheck {
       crate::options::Accept::Exactly("always"),
       crate::options::Accept::Exactly("ignore"),
       crate::options::Accept::True,
-      crate::options::Accept::Test(|value| value.is_null() || value == &serde_json::Value::Bool(false)),
+      crate::options::Accept::Test(|value| {
+        value.is_null() || value == &serde_json::Value::Bool(false)
+      }),
     ]);
     let except = options.lenient_strings("except");
     let only = options.lenient_strings("only");
     options.finish()?;
-    let on = primary.is_none_or(|value| value == "always" || value == &serde_json::Value::Bool(true));
+    let on =
+      primary.is_none_or(|value| value == "always" || value == &serde_json::Value::Bool(true));
     Ok(Self { except, only, on })
   }
 }
@@ -64,11 +67,15 @@ fn entry_matches(entry: &str, rest: &str) -> bool {
 /// for the rest of a selector.
 fn allowed_by_options(options: &CsstoolsUseNestingCheck, rest: &str) -> bool {
   let not_excepted = options.except.is_empty()
-    || options.except.iter().any(|entry| match pattern::regex_entry(entry) {
-      Some(regex) => !pattern::is_match(&regex, rest),
-      None => entry != rest,
-    });
-  let included = options.only.is_empty() || options.only.iter().any(|entry| entry_matches(entry, rest));
+    || options
+      .except
+      .iter()
+      .any(|entry| match pattern::regex_entry(entry) {
+        Some(regex) => !pattern::is_match(&regex, rest),
+        None => entry != rest,
+      });
+  let included =
+    options.only.is_empty() || options.only.iter().any(|entry| entry_matches(entry, rest));
   not_excepted && included
 }
 
@@ -131,7 +138,11 @@ fn is_media_nesting(options: &CsstoolsUseNestingCheck, rule1: NodeRef, media: No
 /// What `serialize` makes of a selector node: its text trimmed, or a space.
 fn serialize(text: &str, node: &postcss::Node) -> String {
   let written = text.get(node.start..node.end).unwrap_or("").trim();
-  if written.is_empty() { " ".to_string() } else { written.to_string() }
+  if written.is_empty() {
+    " ".to_string()
+  } else {
+    written.to_string()
+  }
 }
 
 /// `canRulesBeRewrittenWithNesting(rule1, rule2)`: no `&` or pseudo-element,
@@ -148,7 +159,9 @@ fn can_be_rewritten(rule1: RuleRef, rule2: RuleRef) -> bool {
   }
   let mut blocked = false;
   for text in &texts {
-    let Some(parsed) = postcss::parse(text, 0) else { return false };
+    let Some(parsed) = postcss::parse(text, 0) else {
+      return false;
+    };
     postcss::walk(&parsed, &mut |visit| {
       let node = visit.node;
       let legacy = matches!(
@@ -163,17 +176,28 @@ fn can_be_rewritten(rule1: RuleRef, rule2: RuleRef) -> bool {
     });
   }
   if blocked
-    || selectors
-      .iter()
-      .any(|(_, selector)| selector.nodes.first().is_some_and(|node| node.kind == Kind::Combinator))
+    || selectors.iter().any(|(_, selector)| {
+      selector
+        .nodes
+        .first()
+        .is_some_and(|node| node.kind == Kind::Combinator)
+    })
   {
     return false;
   }
   let lists: Vec<Vec<String>> = selectors
     .iter()
-    .map(|(text, selector)| selector.nodes.iter().map(|node| serialize(text, node)).collect())
+    .map(|(text, selector)| {
+      selector
+        .nodes
+        .iter()
+        .map(|node| serialize(text, node))
+        .collect()
+    })
     .collect();
-  let Some(first) = lists.first() else { return false };
+  let Some(first) = lists.first() else {
+    return false;
+  };
   let max = lists.iter().map(Vec::len).max().unwrap_or(0);
   let mut shares_prefix = false;
   for i in 0..max {
@@ -208,8 +232,10 @@ impl Check for CsstoolsUseNestingCheck {
     }
     let mut diagnostics = Vec::new();
     for node in tree.walk() {
-      let (Some(prev), true) = (node.prev(), node.as_rule().is_some() || node.as_at_rule().is_some())
-      else {
+      let (Some(prev), true) = (
+        node.prev(),
+        node.as_rule().is_some() || node.as_at_rule().is_some(),
+      ) else {
         continue;
       };
       if prev.as_rule().is_none() && prev.as_at_rule().is_none() {
@@ -248,10 +274,19 @@ impl Check for CsstoolsUseNestingCheck {
           }
         }
       }
-      let Some((first, second)) = found else { continue };
-      let Some(rule1) = first.as_rule() else { continue };
+      let Some((first, second)) = found else {
+        continue;
+      };
+      let Some(rule1) = first.as_rule() else {
+        continue;
+      };
       let message = match second.as_at_rule() {
-        Some(at) => format!("Expected \"@{} {}\" inside \"{}\".", at.name(), at.params(), rule1.selector()),
+        Some(at) => format!(
+          "Expected \"@{} {}\" inside \"{}\".",
+          at.name(),
+          at.params(),
+          rule1.selector()
+        ),
         None => {
           let rule2 = second.as_rule().map_or("", RuleRef::selector);
           format!("Expected \"{}\" inside \"{rule2}\".", rule1.selector())

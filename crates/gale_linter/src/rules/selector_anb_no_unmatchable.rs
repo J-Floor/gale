@@ -137,18 +137,19 @@ mod tests {
     let rule = configured(&SelectorAnbNoUnmatchable, None);
     let d = rule.check_source(&ctx_with_source(&style_with_selector("li:nth-child(0n+0)")));
     assert_eq!(d.len(), 1);
-    // Quoted as written, as Stylelint quotes it.
+    // The whole pseudo-class as written, as Stylelint quotes it.
     assert_eq!(
       d[0].message,
-      "Unexpected unmatchable An+B selector \"0n+0\""
+      "Unmatchable An+B selector \":nth-child(0n+0)\""
     );
   }
 
   #[test]
-  fn reports_negative_n_plus_0() {
+  fn leaves_negative_n_plus_0_alone() {
+    // Stylelint reads `a` as -1 here, which is not zero.
     let rule = configured(&SelectorAnbNoUnmatchable, None);
     let d = rule.check_source(&ctx_with_source(&style_with_selector("li:nth-child(-n+0)")));
-    assert_eq!(d.len(), 1);
+    assert!(d.is_empty());
   }
 
   #[test]

@@ -60,16 +60,16 @@ impl Check for FontFamilyNoDuplicateNamesCheck {
         if self.ignore_font_family_names.matches(&name) {
           continue;
         }
-        let repeated = if family.quote.is_none() && is_font_family_keyword(&name.to_ascii_lowercase())
-        {
-          // Stylelint looks a keyword up in lower case but stores it as
-          // written, so `Serif, serif` is no repeat.
-          let repeated = keywords.contains(&name.to_ascii_lowercase());
-          keywords.insert(name.clone());
-          repeated
-        } else {
-          !names.insert(name.clone())
-        };
+        let repeated =
+          if family.quote.is_none() && is_font_family_keyword(&name.to_ascii_lowercase()) {
+            // Stylelint looks a keyword up in lower case but stores it as
+            // written, so `Serif, serif` is no repeat.
+            let repeated = keywords.contains(&name.to_ascii_lowercase());
+            keywords.insert(name.clone());
+            repeated
+          } else {
+            !names.insert(name.clone())
+          };
         if !repeated {
           continue;
         }
@@ -102,12 +102,9 @@ mod tests {
     let rule = configured(&FontFamilyNoDuplicateNames, None);
     let diags = check(&*rule, "Arial, Helvetica, Arial");
     assert_eq!(diags.len(), 1);
-    assert_eq!(
-      diags[0].message,
-      "Duplicate font-family name \"arial\""
-    );
-    // The whole declaration.
-    assert_eq!(diags[0].span, Span::new(4, 37));
+    assert_eq!(diags[0].message, "Duplicate font-family name \"Arial\"");
+    // The repeated family.
+    assert_eq!(diags[0].span, Span::new(35, 5));
   }
 
   #[test]

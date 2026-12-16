@@ -4,10 +4,10 @@ use gale_diagnostics::{Diagnostic, Span};
 
 use crate::autoprefixable;
 use crate::data::is_known_pseudo_element;
-use crate::standard_syntax::is_standard_syntax_selector;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+use crate::standard_syntax::is_standard_syntax_selector;
 
 const NAME: &str = "selector-pseudo-element-no-unknown";
 
@@ -52,7 +52,10 @@ impl Check for SelectorPseudoElementNoUnknownCheck {
       postcss::walk(&selectors, &mut |visit| {
         let node = visit.node;
         let value = node.value.as_str();
-        if node.kind != Kind::Pseudo || !value.starts_with("::") || !is_standard_syntax_selector(value) {
+        if node.kind != Kind::Pseudo
+          || !value.starts_with("::")
+          || !is_standard_syntax_selector(value)
+        {
           return;
         }
         let name = &value[2..];

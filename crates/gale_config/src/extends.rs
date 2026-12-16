@@ -208,7 +208,11 @@ pub(crate) fn collect_rules_from_extends(
   extends: &[String],
   base_dir: &Path,
   active: &mut HashSet<PathBuf>,
-) -> (HashMap<String, RuleConfig>, Vec<ExtendedOverride>, Inherited) {
+) -> (
+  HashMap<String, RuleConfig>,
+  Vec<ExtendedOverride>,
+  Inherited,
+) {
   let mut rules = HashMap::new();
   let mut overrides = Vec::new();
   let mut inherited = Inherited::default();

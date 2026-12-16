@@ -125,17 +125,22 @@ mod tests {
   }
 
   #[test]
-  fn allows_sassdoc_bang_and_separator_comments() {
+  fn allows_sassdoc_and_empty_comments() {
+    for comment in ["/// @param", "///", "//"] {
+      assert!(always(comment).is_empty(), "{comment}");
+    }
+  }
+
+  #[test]
+  fn reports_bang_and_separator_comments_without_a_space() {
     for comment in [
-      "/// @param",
-      "///",
       "//! important",
       "//========",
       "//--------",
-      "//****",
-      "//####",
+      "//***",
+      "///text",
     ] {
-      assert!(always(comment).is_empty(), "{comment}");
+      assert_eq!(always(comment).len(), 1, "{comment}");
     }
   }
 
@@ -145,8 +150,8 @@ mod tests {
   }
 
   #[test]
-  fn skips_non_scss() {
-    assert!(lint(NAME, json!("always"), "//comment\na {}", Syntax::Less).is_empty());
+  fn skips_non_scss_syntaxes_that_have_no_such_comments() {
+    assert!(lint(NAME, json!("always"), "/*comment*/\na {}", Syntax::Css).is_empty());
   }
 
   #[test]

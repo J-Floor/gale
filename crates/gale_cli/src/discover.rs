@@ -231,7 +231,10 @@ fn walker(root: &Path, opts: &DiscoverOptions<'_>, warn_missing_ignore_file: boo
         ));
       }
     } else if warn_missing_ignore_file {
-      gale_config::warn(format!("Warning: ignore file not found: {}", ignore_file.display()));
+      gale_config::warn(format!(
+        "Warning: ignore file not found: {}",
+        ignore_file.display()
+      ));
     }
   }
 

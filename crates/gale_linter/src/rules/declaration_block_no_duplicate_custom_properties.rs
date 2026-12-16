@@ -78,6 +78,7 @@ impl Check for DeclarationBlockNoDuplicateCustomPropertiesCheck {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use gale_css_parser::Syntax;
 
   use crate::testing::{CheckSource, configured, context, invalid_options};
 
@@ -107,7 +108,7 @@ mod tests {
       check(source, Syntax::Css, None),
       [(
         "Duplicate custom property \"--color-primary\"".to_string(),
-        "--color-primary: green;"
+        "--color-primary"
       )]
     );
   }

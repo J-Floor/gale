@@ -67,11 +67,10 @@ impl Check for NoDuplicateAtImportRulesCheck {
       };
       if duplicate {
         diagnostics.push(
-          Diagnostic::new(NAME, format!("Duplicate @import rule {uri}"))
-            .span(Span::new(
-              at.span().offset,
-              at.span().length - usize::from(at.node().source_text().ends_with(';')),
-            )),
+          Diagnostic::new(NAME, format!("Duplicate @import rule {uri}")).span(Span::new(
+            at.span().offset,
+            at.span().length - usize::from(at.node().source_text().ends_with(';')),
+          )),
         );
         continue;
       }
@@ -159,7 +158,7 @@ mod tests {
         check(source, syntax),
         [(
           "Duplicate @import rule reset.css".to_string(),
-          "@import url('reset.css');"
+          "@import url('reset.css')"
         )]
       );
     }

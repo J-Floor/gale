@@ -206,8 +206,7 @@ mod tests {
     let d = configured(&SyntaxStringNoInvalid, None)
       .check_source(&ctx_with_source(&property_rule("\"<foo>\"")));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("Unknown syntax type"));
-    assert!(d[0].message.contains("<foo>"));
+    assert_eq!(d[0].message, "Invalid syntax string \"<foo>\"");
   }
 
   #[test]
@@ -224,7 +223,7 @@ mod tests {
     let d = configured(&SyntaxStringNoInvalid, None)
       .check_source(&ctx_with_source(&property_rule("\"\"")));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("Empty syntax string"));
+    assert_eq!(d[0].message, "Invalid syntax string \"\"");
   }
 
   #[test]
@@ -243,7 +242,7 @@ mod tests {
     let source = "@property --x {\n  syntax: \"<foo>\";\n}";
     let d = configured(&SyntaxStringNoInvalid, None).check_source(&ctx_with_source(source));
     assert_eq!(d.len(), 1);
-    assert_eq!(d[0].span, Span::new(18, 16));
+    assert_eq!(d[0].span, Span::new(26, 7));
   }
 
   #[test]

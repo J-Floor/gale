@@ -58,14 +58,14 @@ mod tests {
           json!({ "/^border/": ["none"], "/^transition/": ["/all/"] }),
           "a { border-top: none; transition: all 1s; border: 0; }",
           &[
-            "1:17 Unexpected value \"none\" for property \"border-top\"",
-            "1:35 Unexpected value \"all 1s\" for property \"transition\"",
+            "1:17 Disallowed value \"none\" for property \"border-top\"",
+            "1:35 Disallowed value \"all 1s\" for property \"transition\"",
           ],
         ),
         (
           json!({ "display": ["none"] }),
           "a { display: none !important; }",
-          &["1:14 Unexpected value \"none\" for property \"display\""],
+          &["1:14 Disallowed value \"none\" for property \"display\""],
         ),
         (json!({ "display": ["none"] }), "a { DISPLAY: none; }", &[]),
         (
@@ -81,7 +81,7 @@ mod tests {
       &[(
         json!({ "color": ["red"] }),
         "a {\n  &:hover { color: red; }\n}",
-        &["2:20 Unexpected value \"red\" for property \"color\""],
+        &["2:20 Disallowed value \"red\" for property \"color\""],
       )],
     );
   }

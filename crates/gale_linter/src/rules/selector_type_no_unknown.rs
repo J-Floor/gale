@@ -60,7 +60,9 @@ impl SelectorTypeNoUnknownCheck {
 fn starts_a_tag_name(selector: &str) -> bool {
   let mut previous: Option<char> = None;
   for ch in selector.chars() {
-    if ch.is_ascii_alphabetic() && previous.is_none_or(|p| !(".#[:-".contains(p) || p.is_ascii_alphabetic())) {
+    if ch.is_ascii_alphabetic()
+      && previous.is_none_or(|p| !(".#[:-".contains(p) || p.is_ascii_alphabetic()))
+    {
       return true;
     }
     previous = Some(ch);
@@ -75,7 +77,9 @@ fn is_keyframe_selector(selector: &str) -> bool {
   }
   let is_percentage = |text: &str| {
     text.strip_suffix('%').is_some_and(|number| {
-      let (whole, fraction) = number.split_once('.').map_or((number, None), |(w, f)| (w, Some(f)));
+      let (whole, fraction) = number
+        .split_once('.')
+        .map_or((number, None), |(w, f)| (w, Some(f)));
       let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
       match fraction {
         None => digits(whole),
@@ -87,13 +91,20 @@ fn is_keyframe_selector(selector: &str) -> bool {
     return true;
   }
   let lower = selector.to_ascii_lowercase();
-  ["contain", "cover", "entry", "entry-crossing", "exit", "exit-crossing"]
-    .iter()
-    .any(|range| {
-      lower
-        .strip_prefix(range)
-        .is_some_and(|rest| rest.starts_with(char::is_whitespace) && is_percentage(rest.trim_start()))
-    })
+  [
+    "contain",
+    "cover",
+    "entry",
+    "entry-crossing",
+    "exit",
+    "exit-crossing",
+  ]
+  .iter()
+  .any(|range| {
+    lower
+      .strip_prefix(range)
+      .is_some_and(|rest| rest.starts_with(char::is_whitespace) && is_percentage(rest.trim_start()))
+  })
 }
 
 /// Stylelint's `isCustomElement`.
@@ -107,14 +118,30 @@ fn is_custom_element(name: &str) -> bool {
 /// The pseudo-classes and elements whose arguments are not selectors in
 /// Stylelint's eyes (An+B notation, languages, `::part()` names).
 const NOT_SELECTOR_ARGUMENTS: &[&str] = &[
-  "nth-column", "nth-last-column", "nth-last-of-type", "nth-of-type", "nth-child", "nth-last-child",
-  "dir", "lang", "part",
+  "nth-column",
+  "nth-last-column",
+  "nth-last-of-type",
+  "nth-of-type",
+  "nth-child",
+  "nth-last-child",
+  "dir",
+  "lang",
+  "part",
 ];
 const IGNORED_PSEUDO_ELEMENTS: &[&str] = &[
-  "::highlight", "::view-transition-group", "::view-transition-image-pair", "::view-transition-new",
+  "::highlight",
+  "::view-transition-group",
+  "::view-transition-image-pair",
+  "::view-transition-new",
   "::view-transition-old",
 ];
-const IGNORED_PSEUDO_CLASSES: &[&str] = &[":active-view-transition-type", ":dir", ":-moz-locale-dir", ":state", ":lang"];
+const IGNORED_PSEUDO_CLASSES: &[&str] = &[
+  ":active-view-transition-type",
+  ":dir",
+  ":-moz-locale-dir",
+  ":state",
+  ":lang",
+];
 
 impl Check for SelectorTypeNoUnknownCheck {
   /// Flags type selectors that are neither HTML, SVG nor MathML elements, at
@@ -126,7 +153,10 @@ impl Check for SelectorTypeNoUnknownCheck {
       if !starts_a_tag_name(rule.selector()) || !rule.is_standard_syntax() {
         continue;
       }
-      if rule_selectors(rule.selector()).iter().any(|selector| is_keyframe_selector(selector)) {
+      if rule_selectors(rule.selector())
+        .iter()
+        .any(|selector| is_keyframe_selector(selector))
+      {
         continue;
       }
       let Some(selectors) = postcss::parse(&rule.raw_selector(), rule.selector_start()) else {
@@ -158,7 +188,11 @@ impl Check for SelectorTypeNoUnknownCheck {
         if self.ignore_default_namespace && node.namespace.is_none() {
           return;
         }
-        if node.namespace.as_deref().is_some_and(|ns| self.ignore_namespaces.matches(ns)) {
+        if node
+          .namespace
+          .as_deref()
+          .is_some_and(|ns| self.ignore_namespaces.matches(ns))
+        {
           return;
         }
         if self.ignore_types.matches(&node.value) {
@@ -250,7 +284,10 @@ mod tests {
 
   #[test]
   fn skips_custom_elements() {
-    let rule = configured(&SelectorTypeNoUnknown, None);
+    let rule = configured(
+      &SelectorTypeNoUnknown,
+      Some(serde_json::json!([true, { "ignore": ["custom-elements"] }])),
+    );
     assert!(
       rule
         .check_source(&context(&style("my-component"), Syntax::Css))

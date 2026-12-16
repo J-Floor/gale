@@ -94,8 +94,8 @@ mod tests {
     let d = configured(&DeclarationBlockSingleLineMaxDeclarations, None)
       .check_source(&ctx_with_source("a { color: red; font-size: 16px; }"));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("found 2"));
-    assert_eq!((d[0].span.offset, d[0].span.length), (0, 34));
+    assert_eq!(d[0].message, "Too many declarations, maximum 1");
+    assert_eq!((d[0].span.offset, d[0].span.length), (2, 32));
   }
 
   #[test]

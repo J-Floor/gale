@@ -48,7 +48,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 gale_css_parser = { path = "crates/gale_css_parser" }
 gale_linter = { path = "crates/gale_linter" }
 gale_config = { path = "crates/gale_config" }
-gale_cli = { path = "crates/gale_cli" }
+gale_cli = { path = "crates/gale_cli", default-features = false }
 gale_formatter = { path = "crates/gale_formatter" }
 gale_diagnostics = { path = "crates/gale_diagnostics" }
 gale_lsp = { path = "crates/gale_lsp" }
@@ -65,6 +65,11 @@ publish.workspace = true
 [[bin]]
 name = "gale"
 path = "src/main.rs"
+
+[features]
+default = ["lsp"]
+# `gale --lsp`; a build without it carries no async runtime.
+lsp = ["gale_cli/lsp"]
 
 [dependencies]
 gale_cli = { workspace = true }

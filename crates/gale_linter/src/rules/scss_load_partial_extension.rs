@@ -41,8 +41,17 @@ const LOAD_AT_RULES: &[&str] = &["import", "use", "forward", "include"];
 /// media type, which is a media query and not a file.
 fn ends_with_media_type(path: &str) -> bool {
   const TYPES: &[&str] = &[
-    "all", "print", "screen", "speech", "tv", "tty", "projection", "handheld", "braille",
-    "embossed", "aural",
+    "all",
+    "print",
+    "screen",
+    "speech",
+    "tv",
+    "tty",
+    "projection",
+    "handheld",
+    "braille",
+    "embossed",
+    "aural",
   ];
   let lower = path.trim().to_ascii_lowercase();
   TYPES.iter().any(|kind| lower.ends_with(kind))
@@ -77,13 +86,9 @@ fn split_paths(params: &str) -> Vec<&str> {
 /// whitespace around it) at either end.
 fn strip_path(path: &str) -> &str {
   let path = path.trim_start();
-  let path = path
-    .strip_prefix(['"', '\''])
-    .map_or(path, str::trim_start);
+  let path = path.strip_prefix(['"', '\'']).map_or(path, str::trim_start);
   let path = path.trim_end();
-  path
-    .strip_suffix(['"', '\''])
-    .map_or(path, str::trim_end)
+  path.strip_suffix(['"', '\'']).map_or(path, str::trim_end)
 }
 
 /// Node's `path.extname` without the dot: what follows the last `.` of the
@@ -112,12 +117,20 @@ impl Check for ScssLoadPartialExtensionCheck {
       let mut name = at.name().to_string();
       let paths: Vec<String> = if is_load_css {
         name = "meta.load-css".to_string();
-        let Some(open) = params.find('(') else { continue };
+        let Some(open) = params.find('(') else {
+          continue;
+        };
         let Some(close) = params[open..].find(')').map(|i| open + i) else {
           continue;
         };
         let inner = &params[open..=close];
-        vec![inner.split(',').next().unwrap_or("").replace(['(', ')'], "")]
+        vec![
+          inner
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .replace(['(', ')'], ""),
+        ]
       } else if at.name() == "include" {
         continue;
       } else {
@@ -148,8 +161,11 @@ impl Check for ScssLoadPartialExtensionCheck {
           let dot_ext = format!(".{ext}");
           let index = params.rfind(&dot_ext).unwrap_or(0);
           diags.push(
-            Diagnostic::new(NAME, format!("Unexpected extension \"{dot_ext}\" in @{name}"))
-              .span(Span::new(at.params_start() + index, dot_ext.len())),
+            Diagnostic::new(
+              NAME,
+              format!("Unexpected extension \"{dot_ext}\" in @{name}"),
+            )
+            .span(Span::new(at.params_start() + index, dot_ext.len())),
           );
         }
       }

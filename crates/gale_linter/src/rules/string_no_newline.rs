@@ -51,7 +51,11 @@ impl Check for StringNoNewlineCheck {
       }
     }
     for at_rule in tree.walk_at_rules() {
-      scan(&at_rule.raw_params(), at_rule.params_start(), &mut diagnostics);
+      scan(
+        &at_rule.raw_params(),
+        at_rule.params_start(),
+        &mut diagnostics,
+      );
     }
     for decl in tree.walk_decls() {
       scan(&decl.raw_value(), decl.value_start(), &mut diagnostics);

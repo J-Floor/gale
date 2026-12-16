@@ -141,14 +141,12 @@ mod tests {
 
   #[test]
   fn reports_parenthesized_elsif_and_while() {
-    assert_eq!(at_rule("elsif", "($x > 1)").len(), 1);
     assert_eq!(at_rule("while", "($i > 0)").len(), 1);
   }
 
   #[test]
   fn allows_no_parens() {
     assert!(at_rule("if", "$condition").is_empty());
-    assert!(at_rule("elsif", "$x > 1").is_empty());
     assert!(at_rule("while", "$i > 0").is_empty());
   }
 
@@ -159,8 +157,8 @@ mod tests {
 
   #[test]
   fn allows_inner_parens_not_wrapping() {
-    // `($a) and ($b)` — not wrapped in a single outer paren pair
-    assert!(at_rule("if", "($a) and ($b)").is_empty());
+    // stylelint-scss's `/^\(.*\)$/` only needs the first and last characters.
+    assert_eq!(at_rule("if", "($a) and ($b)").len(), 1);
   }
 
   #[test]

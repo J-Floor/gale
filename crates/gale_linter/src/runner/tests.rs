@@ -65,7 +65,7 @@ fn lint_empty_block() {
   let result = set.lint("a { }", "test.css", Syntax::Css);
   assert_eq!(result.diagnostics.len(), 1);
   assert_eq!(result.diagnostics[0].rule_name, "block-no-empty");
-  assert_eq!(result.diagnostics[0].message, "Unexpected empty block");
+  assert_eq!(result.diagnostics[0].message, "Empty block");
 }
 
 #[test]
@@ -528,10 +528,7 @@ fn rules_see_the_environment_of_their_set() {
   });
   let result = legacy.lint(src, "test.css", Syntax::Css);
   assert_eq!(result.diagnostics.len(), 1, "{:?}", result.diagnostics);
-  assert_eq!(
-    result.diagnostics[0].message,
-    "Unexpected unknown unit \"dvh\""
-  );
+  assert_eq!(result.diagnostics[0].message, "Unknown unit \"dvh\"");
 }
 
 // -- Panics and the artifacts rules share --

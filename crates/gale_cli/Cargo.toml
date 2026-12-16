@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 description = "CLI frontend for the Gale CSS linter"
 
+[features]
+default = ["lsp"]
+# The language server (`gale --lsp`) and the async runtime it needs.
+lsp = ["dep:gale_lsp", "dep:tokio"]
+
 [dependencies]
 gale_linter = { workspace = true }
 gale_config = { workspace = true }
@@ -21,7 +26,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-gale_lsp = { workspace = true }
-tokio = { version = "1.53.2", features = ["full"] }
+gale_lsp = { workspace = true, optional = true }
+tokio = { version = "1.53.2", features = ["full"], optional = true }
 
 tempfile = "3.27.0"

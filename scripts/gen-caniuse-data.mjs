@@ -45,7 +45,7 @@ for (const id of agentIds) {
 	out += `  (${text(id)}, ${text(agent.browser)}, &[${agent.versions.filter((v) => v !== null).map(text).join(", ")}]),\n`;
 }
 out += "];\n\n/// Each feature doiuse knows: its key, its title and its support, run-length encoded per browser.\n";
-out += "pub static FEATURES: &[(&str, &str, &[(&str, &str)])] = &[\n";
+out += "pub type Support = (&'static str, &'static str);\n\npub static FEATURES: &[(&str, &str, &[Support])] = &[\n";
 for (const key of Object.keys(FEATURES).sort()) {
 	const packed = caniuse.features[key];
 	if (!packed) continue;

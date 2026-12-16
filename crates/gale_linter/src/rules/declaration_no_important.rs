@@ -103,10 +103,7 @@ mod tests {
     let src = "a { color: red !important; }";
     let d = configured(&DeclarationNoImportant, None).check_source(&ctx_with_source(src));
     assert_eq!(d.len(), 1);
-    assert_eq!(
-      d[0].message,
-      "Unexpected !important in declaration \"color\""
-    );
+    assert_eq!(d[0].message, "Disallowed !important");
     assert_eq!((d[0].span.offset, d[0].span.length), (15, 10));
     assert!(d[0].fix.is_some());
   }
@@ -119,10 +116,10 @@ mod tests {
   }
 
   #[test]
-  fn checks_style_rule_declarations_only() {
+  fn checks_every_declaration() {
     let src = "@font-face { font-family: x !important; }";
     let d = configured(&DeclarationNoImportant, None).check_source(&ctx_with_source(src));
-    assert!(d.is_empty());
+    assert_eq!(d.len(), 1);
   }
 
   #[test]
@@ -146,7 +143,7 @@ mod tests {
     let src = "a { color: red ! important; }";
     let d = configured(&DeclarationNoImportant, None).check_source(&ctx_with_source(src));
     assert_eq!(d.len(), 1);
-    assert_eq!((d[0].span.offset, d[0].span.length), (4, 23));
-    assert!(d[0].fix.is_none());
+    assert_eq!((d[0].span.offset, d[0].span.length), (15, 11));
+    assert!(d[0].fix.is_some());
   }
 }

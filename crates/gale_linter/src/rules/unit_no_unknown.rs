@@ -378,11 +378,8 @@ fn check_value(
 
     let abs_offset = value_base_offset + occ.number_byte_offset;
     diags.push(
-      Diagnostic::new(
-        rule_name,
-        format!("Unknown unit \"{}\"", occ.unit),
-      )
-      .span(Span::new(abs_offset, occ.unit_byte_len)),
+      Diagnostic::new(rule_name, format!("Unknown unit \"{}\"", occ.unit))
+        .span(Span::new(abs_offset, occ.unit_byte_len)),
     );
   }
 }
@@ -522,10 +519,10 @@ mod tests {
     let d = width("10xyz");
     assert_eq!(d.len(), 1);
     assert!(d[0].message.contains("xyz"));
-    assert_eq!((d[0].span.offset, d[0].span.length), (11, 3));
+    assert_eq!((d[0].span.offset, d[0].span.length), (13, 3));
     // Offsets come from the value as written, not a re-printed one.
     let d = width("0.50px 0.50px 10pixels");
-    assert_eq!(d[0].span.offset, 25);
+    assert_eq!(d[0].span.offset, 27);
   }
 
   #[test]

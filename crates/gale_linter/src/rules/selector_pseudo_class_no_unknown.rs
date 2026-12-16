@@ -84,10 +84,7 @@ impl Check for SelectorPseudoClassNoUnknownCheck {
       diags.push(
         Diagnostic::new(
           NAME,
-          format!(
-            "Unknown pseudo-class selector \":{}\"",
-            entry.name
-          ),
+          format!("Unknown pseudo-class selector \":{}\"", entry.name),
         )
         .span(Span::new(start + entry.offset, entry.name.len() + 1)),
       );

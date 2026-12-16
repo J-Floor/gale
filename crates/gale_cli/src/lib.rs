@@ -86,9 +86,20 @@ fn execute() -> Result<i32> {
   }
 
   if cli.lsp {
-    let rt = tokio::runtime::Runtime::new()?;
-    rt.block_on(gale_lsp::run_server(cli.config.clone()));
-    return Ok(0);
+    #[cfg(feature = "lsp")]
+    {
+      let rt = tokio::runtime::Runtime::new()?;
+      rt.block_on(gale_lsp::run_server(cli.config.clone()));
+      return Ok(0);
+    }
+    #[cfg(not(feature = "lsp"))]
+    return Err(
+      Exit::new(
+        exit::EXIT_INVALID_USAGE,
+        "Error: this build of gale has no language server (built without the `lsp` feature)",
+      )
+      .into(),
+    );
   }
   if cli.init {
     config::generate_init_config()?;

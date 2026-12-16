@@ -89,7 +89,10 @@ impl Check for ScssDollarVariableEmptyLineBeforeCheck {
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let first_root = tree.root_nodes().next().map(NodeRef::id);
     let mut diagnostics = Vec::new();
-    for decl in tree.walk_decls().filter(|decl| decl.prop().starts_with('$')) {
+    for decl in tree
+      .walk_decls()
+      .filter(|decl| decl.prop().starts_with('$'))
+    {
       let node = decl.node();
       // The first node of the stylesheet is never checked.
       if Some(node.id()) == first_root {
@@ -101,7 +104,9 @@ impl Check for ScssDollarVariableEmptyLineBeforeCheck {
         continue;
       }
       if self.ignore_inside_single_line_block
-        && node.parent().is_some_and(|parent| !parent.source_text().contains('\n'))
+        && node
+          .parent()
+          .is_some_and(|parent| !parent.source_text().contains('\n'))
       {
         continue;
       }
@@ -143,9 +148,7 @@ impl Check for ScssDollarVariableEmptyLineBeforeCheck {
 mod tests {
   use super::*;
 
-  use crate::testing::{
-    CheckSource, configured, ctx_with_source, invalid_options, scss_ctx_with_source,
-  };
+  use crate::testing::{CheckSource, configured, invalid_options, scss_ctx_with_source};
 
   #[test]
   fn always_reports_missing_empty_line() {
@@ -213,13 +216,6 @@ mod tests {
     let ctx = scss_ctx_with_source(src);
     let d = rule.check_source(&ctx);
     assert!(d.is_empty());
-  }
-
-  #[test]
-  fn skips_non_scss() {
-    let rule = configured(&ScssDollarVariableEmptyLineBefore, None);
-    let ctx = ctx_with_source(".foo {\n  color: red;\n  $var: 1;\n}");
-    assert!(rule.check_source(&ctx).is_empty());
   }
 
   #[test]

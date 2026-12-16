@@ -35,10 +35,7 @@ const PARAMETER: &str = "${name}";
 #[derive(Debug, Clone)]
 pub enum Message {
   Text(String),
-  Cases {
-    cases: Vec<Case>,
-    default: String,
-  },
+  Cases { cases: Vec<Case>, default: String },
 }
 
 /// One case of a [`Message::Cases`].
@@ -58,7 +55,10 @@ impl Message {
     let object = value
       .as_object()
       .ok_or_else(|| "a message is a string or an object with `cases` and `default`".to_string())?;
-    if let Some(unknown) = object.keys().find(|key| *key != "cases" && *key != "default") {
+    if let Some(unknown) = object
+      .keys()
+      .find(|key| *key != "cases" && *key != "default")
+    {
       return Err(format!("unknown key \"{unknown}\" in a message"));
     }
     let default = object
@@ -122,12 +122,16 @@ impl Case {
   }
 
   fn matches(&self, args: &[String]) -> bool {
-    self.when.iter().enumerate().all(|(index, test)| match test {
-      None => true,
-      Some(regex) => args
-        .get(index)
-        .is_some_and(|arg| pattern::is_match(regex, arg)),
-    })
+    self
+      .when
+      .iter()
+      .enumerate()
+      .all(|(index, test)| match test {
+        None => true,
+        Some(regex) => args
+          .get(index)
+          .is_some_and(|arg| pattern::is_match(regex, arg)),
+      })
   }
 }
 

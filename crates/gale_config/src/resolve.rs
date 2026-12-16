@@ -93,20 +93,18 @@ pub(crate) fn resolve_raw(raw: ConfigFile, base_dir: &Path) -> GaleConfig {
       .as_ref()
       .or(inherited.report_needless_disables.as_ref()),
   );
-  let report_invalid_scope_disables =
-    disable_report_enabled(
-      raw
-        .report_invalid_scope_disables
-        .as_ref()
-        .or(inherited.report_invalid_scope_disables.as_ref()),
-    );
-  let report_descriptionless_disables =
-    disable_report_enabled(
-      raw
-        .report_descriptionless_disables
-        .as_ref()
-        .or(inherited.report_descriptionless_disables.as_ref()),
-    );
+  let report_invalid_scope_disables = disable_report_enabled(
+    raw
+      .report_invalid_scope_disables
+      .as_ref()
+      .or(inherited.report_invalid_scope_disables.as_ref()),
+  );
+  let report_descriptionless_disables = disable_report_enabled(
+    raw
+      .report_descriptionless_disables
+      .as_ref()
+      .or(inherited.report_descriptionless_disables.as_ref()),
+  );
   let report_unscoped_disables = disable_report_enabled(
     raw
       .report_unscoped_disables
@@ -120,10 +118,10 @@ pub(crate) fn resolve_raw(raw: ConfigFile, base_dir: &Path) -> GaleConfig {
     .as_deref()
     .or(inherited.default_severity.as_deref())
     .and_then(|s| match s {
-    "warning" => Some(Severity::Warning),
-    "error" => Some(Severity::Error),
-    _ => None,
-  });
+      "warning" => Some(Severity::Warning),
+      "error" => Some(Severity::Error),
+      _ => None,
+    });
 
   // Materialize the default once, after every inherited rule has retained
   // whether its severity was explicit. Overrides follow the same policy.

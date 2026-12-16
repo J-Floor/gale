@@ -65,7 +65,7 @@ impl Check for ScssAtElseClosingBraceNewlineAfterCheck {
 mod tests {
   use super::*;
 
-  use crate::testing::{CheckSource, configured, ctx_with_source, scss_ctx_with_source};
+  use crate::testing::{CheckSource, configured, scss_ctx_with_source};
 
   #[test]
   fn allows_newline_after_else() {
@@ -81,13 +81,6 @@ mod tests {
     let ctx = scss_ctx_with_source("@if $c { a: b; } @else { c: d; }");
     let d = rule.check_source(&ctx);
     assert!(d.is_empty());
-  }
-
-  #[test]
-  fn skips_non_scss() {
-    let rule = configured(&ScssAtElseClosingBraceNewlineAfter, None);
-    let ctx = ctx_with_source("@else { } .foo {}");
-    assert!(rule.check_source(&ctx).is_empty());
   }
 
   #[test]

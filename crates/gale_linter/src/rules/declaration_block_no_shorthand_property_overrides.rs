@@ -83,11 +83,15 @@ fn reset_by(shorthand: &str) -> impl Iterator<Item = &'static str> {
     .find(|(name, _)| *name == shorthand)
     .map_or(&[][..], |(_, resettables)| *resettables);
   let mut seen: Vec<&'static str> = Vec::new();
-  longhands.iter().chain(resettables).copied().filter(move |property| {
-    let new = !seen.contains(property);
-    seen.push(property);
-    new
-  })
+  longhands
+    .iter()
+    .chain(resettables)
+    .copied()
+    .filter(move |property| {
+      let new = !seen.contains(property);
+      seen.push(property);
+      new
+    })
 }
 
 impl Check for DeclarationBlockNoShorthandPropertyOverridesCheck {
@@ -97,10 +101,8 @@ impl Check for DeclarationBlockNoShorthandPropertyOverridesCheck {
   /// as in Stylelint.
   fn check(&self, tree: &PostcssTree, _context: &RuleContext) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let mut blocks: Vec<Vec<DeclRef>> = vec![tree
-      .root_nodes()
-      .filter_map(NodeRef::as_decl)
-      .collect()];
+    let mut blocks: Vec<Vec<DeclRef>> =
+      vec![tree.root_nodes().filter_map(NodeRef::as_decl).collect()];
     blocks.extend(
       tree
         .walk()

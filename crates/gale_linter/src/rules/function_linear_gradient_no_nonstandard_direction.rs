@@ -4,9 +4,9 @@ use gale_diagnostics::{Diagnostic, Span};
 
 use crate::autoprefixable;
 use crate::lint_env::LintEnv;
-use crate::standard_syntax::is_standard_syntax_value;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+use crate::standard_syntax::is_standard_syntax_value;
 
 const NAME: &str = "function-linear-gradient-no-nonstandard-direction";
 
@@ -129,19 +129,23 @@ impl Check for FunctionLinearGradientNoNonstandardDirectionCheck {
             return true;
           }
           let expression_index = node.source_index + node.value.len() + 1;
-          let end = node.source_end_index - usize::from(source[..node.source_end_index].ends_with(')'));
+          let end =
+            node.source_end_index - usize::from(source[..node.source_end_index].ends_with(')'));
           let Some(expression) = source.get(expression_index..end) else {
             return true;
           };
           let first_raw = expression.split(',').next().unwrap_or("");
           let first = first_raw.trim();
-          if !is_standard_syntax_value(first) || first.starts_with("var(") || has_in_keyword(first) {
+          if !is_standard_syntax_value(first) || first.starts_with("var(") || has_in_keyword(first)
+          {
             return true;
           }
           let complain = first.starts_with(|c: char| c.is_ascii_digit() || c == '.')
             && !is_angle(first)
             || !first.starts_with(|c: char| c.is_ascii_digit() || c == '.')
-              && ["top", "left", "bottom", "right"].iter().any(|side| first.contains(side))
+              && ["top", "left", "bottom", "right"]
+                .iter()
+                .any(|side| first.contains(side))
               && !is_standard_direction(first, with_to_prefix);
           if complain {
             let index = value_start + outer.source_index + expression_index;
@@ -180,7 +184,7 @@ mod tests {
       "linear-gradient(top, red, blue)",
     )));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("top"));
+    assert_eq!(d[0].message, "Nonstandard direction");
   }
 
   #[test]
@@ -217,7 +221,7 @@ mod tests {
       "linear-gradient(top right, red, blue)",
     )));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("top right"));
+    assert_eq!(d[0].message, "Nonstandard direction");
   }
 
   #[test]
@@ -247,12 +251,13 @@ mod tests {
   }
 
   #[test]
-  fn reports_repeating_linear_gradient() {
+  fn leaves_repeating_linear_gradient_alone() {
+    // Stylelint matches only `linear-gradient`, vendor-prefixed or not.
     let rule = configured(&FunctionLinearGradientNoNonstandardDirection, None);
     let d = rule.check_source(&ctx_with_source(&style_with_value(
       "repeating-linear-gradient(top, red, blue)",
     )));
-    assert_eq!(d.len(), 1);
+    assert!(d.is_empty());
   }
 
   #[test]

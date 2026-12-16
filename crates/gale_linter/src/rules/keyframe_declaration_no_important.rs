@@ -84,10 +84,7 @@ mod tests {
           "@keyframes fade { from { opacity: 0 !important; } to { opacity: 1 } }",
           syntax
         ),
-        [(
-          "Unexpected !important in keyframe declaration \"opacity\"".to_string(),
-          "opacity: 0 !important;"
-        )]
+        [("Disallowed !important".to_string(), "!important")]
       );
     }
   }

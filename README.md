@@ -145,19 +145,19 @@ For a row-by-row comparison of every feature in Gale and Stylelint, see the
 next, and the research behind them, see
 [feature research](docs/feature-research.md).
 
-### 279 built-in rules
+### 293 built-in rules
 
-Gale registers 279 rules across these namespaces:
+Gale registers 293 rules across these namespaces:
 
 | Namespace | Count | Examples |
 |-----------|------:|---------|
 | Core Stylelint | 146 | `block-no-empty`, `color-no-invalid-hex`, `property-no-unknown`, `selector-no-unmatchable` |
 | `@stylistic/*` | 69 | `@stylistic/indentation`, `@stylistic/declaration-colon-space-after`, `@stylistic/no-eol-whitespace` |
 | `scss/*` | 51 | `scss/at-rule-no-unknown`, `scss/no-duplicate-mixins`, `scss/dollar-variable-pattern` |
-| `plugin/*` | 5 | `plugin/enforce-variable-for-property`, `plugin/browser-compat` |
+| `plugin/*` | 8 | `plugin/enforce-variable-for-property`, `plugin/browser-compat`, `plugin/no-unsupported-browser-features` |
 | `order/*` | 3 | `order/order`, `order/properties-order`, `order/properties-alphabetical-order` |
 | `gale/*` | 2 | `gale/no-ineffective-declarations`, `gale/scss-no-import` |
-| Vendor plugins | 3 | `csstools/value-no-unknown-custom-properties`, `material/no-prefixes`, `spectrum-tools/no-unknown-custom-properties` |
+| Vendor plugins | 14 | `csstools/use-nesting`, `defensive-css/*`, `logical-css/*`, `scale-unlimited/declaration-strict-value`, `material/no-prefixes` |
 
 SCSS, stylistic, order, and plugin rules are built in -- no extra plugins required. `gale/*` rules are Gale's own and have no Stylelint equivalent; see [Gale's own rules](#gales-own-rules).
 
@@ -325,7 +325,7 @@ const { lint } = require('@codebend3r/gale');
 
 ### Not yet supported
 
-- **Arbitrary JavaScript plugins.** Gale cannot execute JS plugins, but its 279 built-in rules and the `plugin/*` meta-rules cover the vast majority of real-world configs. See [Declarative plugin rules](#declarative-plugin-rules) above.
+- **Arbitrary JavaScript plugins.** Gale cannot execute JS plugins, but its 293 built-in rules and the `plugin/*` meta-rules cover the vast majority of real-world configs. See [Declarative plugin rules](#declarative-plugin-rules) above.
 - **Dynamic JavaScript configs.** See the config compatibility note above.
 - **Autofix in `.sass` files.** `.sass` sources are converted to SCSS before parsing. Problems are mapped back to their line and column in the `.sass` file, but fixes are computed against the converted SCSS, so `--fix` leaves `.sass` files unchanged.
 - **Markdown and CSS-in-JS sources.** Such files that your patterns match, and files under a `customSyntax` Gale cannot parse, are skipped with a warning naming them. They still count as input, so matching only such files is not an error. Vue, Svelte, Astro and HTML files are supported: see [Supported file types](#supported-file-types).
@@ -399,7 +399,7 @@ line, exactly as in Stylelint. A flag on the command line always wins.
 | `gale:recommended` | Sensible defaults (29 rules: 15 error + 14 warning) |
 | `gale:strict` | `gale:recommended` plus guardrails for agent-written CSS, all errors: colours and spacing from variables, no `!important`, no ID selectors, nesting at most 3 deep, no declarations that do nothing. See [Using Gale with coding agents](docs/agents.md) |
 | `gale:sass3` | Dart Sass 3 readiness, all errors: `gale/scss-no-import`, `scss/no-global-function-names` (fixable in Gale), `scss/function-color-channel`, `scss/function-color-relative`, `scss/no-duplicate-load-rules`, `scss/dollar-variable-no-namespaced-assignment`. Add it to `extends` next to your SCSS config, in a `gale.json` if Stylelint also reads that config (see [Gale's own rules](#gales-own-rules)) |
-| `gale:all` | Every one of the 279 registered rules at warning severity. This includes the `@stylistic/*` namespace, so expect a lot of formatting noise — it is a discovery tool, not a starting config. |
+| `gale:all` | Every one of the 293 registered rules at warning severity. This includes the `@stylistic/*` namespace, so expect a lot of formatting noise — it is a discovery tool, not a starting config. |
 
 Gale also has built-in equivalents for `stylelint-config-recommended`,
 `stylelint-config-standard`, `stylelint-config-recommended-scss`, and
@@ -645,7 +645,7 @@ gale_cli         CLI definition (clap), file discovery, orchestration
   |
   +-- gale_config       Config loading, resolution, presets, per-file rule sets
   |     +-- gale_linter        Its rule table, which gale:all and the presets come from
-  +-- gale_linter       Rule trait, registry, runner, 279 built-in rules
+  +-- gale_linter       Rule trait, registry, runner, 293 built-in rules
   |     +-- gale_css_parser    CSS/SCSS/Less parser (the PostCSS-shaped tree)
   |     +-- gale_diagnostics   Span, Diagnostic, LintResult, Fix/Edit types
   +-- gale_formatter    Output formatters (text, json, compact, verbose, tap, unix, agent)

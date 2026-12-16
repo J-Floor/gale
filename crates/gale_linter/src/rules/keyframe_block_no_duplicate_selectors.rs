@@ -60,11 +60,8 @@ impl Check for KeyframeBlockNoDuplicateSelectorsCheck {
           if !seen.insert(selector.to_lowercase()) {
             let index = start + offset + index;
             diagnostics.push(
-              Diagnostic::new(
-                NAME,
-                format!("Duplicate keyframe selector \"{selector}\""),
-              )
-              .span(Span::from_range(index, index + selector.len())),
+              Diagnostic::new(NAME, format!("Duplicate keyframe selector \"{selector}\""))
+                .span(Span::from_range(index, index + selector.len())),
             );
           }
         }
@@ -93,10 +90,7 @@ mod tests {
     for syntax in [Syntax::Css, Syntax::Scss, Syntax::Less] {
       let diags = check(source, syntax);
       assert_eq!(diags.len(), 1, "{syntax:?}");
-      assert_eq!(
-        diags[0].message,
-        "Duplicate keyframe selector \"from\""
-      );
+      assert_eq!(diags[0].message, "Duplicate keyframe selector \"from\"");
       assert_eq!(diags[0].span, Span::new(58, 4));
     }
   }

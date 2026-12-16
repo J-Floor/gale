@@ -124,11 +124,8 @@ impl Check for NestingSelectorNoMissingScopingRootCheck {
       };
       for offset in nesting_offsets(written, line_comments) {
         diags.push(
-          Diagnostic::new(
-            NAME,
-            "Missing scoping root".to_string(),
-          )
-          .span(Span::new(start + offset, 1)),
+          Diagnostic::new(NAME, "Missing scoping root".to_string())
+            .span(Span::new(start + offset, 1)),
         );
       }
     }

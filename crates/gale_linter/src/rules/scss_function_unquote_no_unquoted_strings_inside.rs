@@ -35,12 +35,14 @@ impl ScssFunctionUnquoteNoUnquotedStringsInsideCheck {
   }
 }
 
-
 /// The kind of the last node in each `$variable` declaration's value, as
 /// stylelint-scss's `vars` table records it.
 fn variable_kinds(tree: &PostcssTree) -> HashMap<String, NodeKind> {
   let mut vars = HashMap::new();
-  for decl in tree.walk_decls().filter(|decl| decl.prop().starts_with('$')) {
+  for decl in tree
+    .walk_decls()
+    .filter(|decl| decl.prop().starts_with('$'))
+  {
     let parsed = value_parser::parse(decl.value());
     value_parser::walk(&parsed, &mut |node| {
       vars.insert(decl.prop().to_string(), node.kind);
@@ -58,17 +60,21 @@ impl Check for ScssFunctionUnquoteNoUnquotedStringsInsideCheck {
     for decl in tree.walk_decls() {
       let parsed = value_parser::parse(decl.value());
       value_parser::walk(&parsed, &mut |node| {
-        if node.is_function() && node.value == "unquote" && !is_native_css_function(node.value) {
-          if let Some(first) = node.nodes.first()
-            && ((first.quote.is_none() && !first.value.starts_with('$'))
-              || vars.get(first.value) == Some(&NodeKind::Word))
-          {
-            let start = decl.value_start() + node.source_index;
-            diagnostics.push(
-              Diagnostic::new(NAME, "Unquote function used with an already-unquoted string")
-                .span(Span::new(start, node.value.len())),
-            );
-          }
+        if node.is_function()
+          && node.value == "unquote"
+          && !is_native_css_function(node.value)
+          && let Some(first) = node.nodes.first()
+          && ((first.quote.is_none() && !first.value.starts_with('$'))
+            || vars.get(first.value) == Some(&NodeKind::Word))
+        {
+          let start = decl.value_start() + node.source_index;
+          diagnostics.push(
+            Diagnostic::new(
+              NAME,
+              "Unquote function used with an already-unquoted string",
+            )
+            .span(Span::new(start, node.value.len())),
+          );
         }
         true
       });
@@ -93,7 +99,7 @@ mod tests {
   fn reports_unquoted_string_inside_unquote() {
     let d = check("$font: unquote(bold);");
     assert_eq!(d.len(), 1);
-    assert_eq!((d[0].span.offset, d[0].span.length), (0, 21));
+    assert_eq!((d[0].span.offset, d[0].span.length), (7, 7));
   }
 
   #[test]

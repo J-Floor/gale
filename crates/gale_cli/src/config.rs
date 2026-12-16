@@ -234,7 +234,13 @@ pub(crate) fn print_config(root: &RootConfig, file: &Path) -> Result<()> {
 }
 
 /// Config file names that, if present, prevent `--init` from creating a new one.
-const EXISTING_CONFIG_FILES: &[&str] = &["gale.json", "gale.toml", "gale.yaml", "gale.yml", ".stylelintrc.json"];
+const EXISTING_CONFIG_FILES: &[&str] = &[
+  "gale.json",
+  "gale.toml",
+  "gale.yaml",
+  "gale.yml",
+  ".stylelintrc.json",
+];
 
 /// Writes a `gale.json` extending the recommended preset, refusing to
 /// overwrite an existing config.

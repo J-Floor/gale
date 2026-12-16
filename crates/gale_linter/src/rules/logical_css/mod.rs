@@ -19,9 +19,15 @@ const UNITS_NAME: &str = "logical-css/require-logical-units";
 /// The options of all three rules: a primary `true` or `false` (which does
 /// not switch the rule off), `ignore` (names from `allowed`) and `fix`;
 /// `severity` is read by the runner, and any other key is invalid.
-fn read_ignore(setting: &Setting, allowed: &[&'static str]) -> Result<Vec<String>, Vec<InvalidOption>> {
+fn read_ignore(
+  setting: &Setting,
+  allowed: &[&'static str],
+) -> Result<Vec<String>, Vec<InvalidOption>> {
   let mut options = setting.options();
-  options.primary_value(&[Accept::True, Accept::Test(|value| value == &serde_json::Value::Bool(false))]);
+  options.primary_value(&[
+    Accept::True,
+    Accept::Test(|value| value == &serde_json::Value::Bool(false)),
+  ]);
   options.flag("fix");
   let ignore = options.keywords("ignore", allowed);
   options.finish()?;
@@ -30,22 +36,64 @@ fn read_ignore(setting: &Setting, allowed: &[&'static str]) -> Result<Vec<String
 
 /// The physical properties `require-logical-properties` knows.
 const PHYSICAL_PROPERTIES: &[&str] = &[
-  "border-bottom", "border-bottom-color", "border-bottom-left-radius", "border-bottom-right-radius",
-  "border-bottom-style", "border-bottom-width", "border-left", "border-left-color",
-  "border-left-style", "border-left-width", "border-right", "border-right-color",
-  "border-right-style", "border-right-width", "border-top", "border-top-color",
-  "border-top-left-radius", "border-top-right-radius", "border-top-style", "border-top-width",
-  "bottom", "contain-intrinsic-height", "contain-intrinsic-width", "height", "left",
-  "margin-bottom", "margin-left", "margin-right", "margin-top", "max-height", "max-width",
-  "min-height", "min-width", "overflow-x", "overflow-y", "overscroll-behavior-x",
-  "overscroll-behavior-y", "padding-bottom", "padding-left", "padding-right", "padding-top",
-  "right", "scroll-margin-bottom", "scroll-margin-left", "scroll-margin-right",
-  "scroll-margin-top", "scroll-padding-bottom", "scroll-padding-left", "scroll-padding-right",
-  "scroll-padding-top", "top", "width",
+  "border-bottom",
+  "border-bottom-color",
+  "border-bottom-left-radius",
+  "border-bottom-right-radius",
+  "border-bottom-style",
+  "border-bottom-width",
+  "border-left",
+  "border-left-color",
+  "border-left-style",
+  "border-left-width",
+  "border-right",
+  "border-right-color",
+  "border-right-style",
+  "border-right-width",
+  "border-top",
+  "border-top-color",
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-top-style",
+  "border-top-width",
+  "bottom",
+  "contain-intrinsic-height",
+  "contain-intrinsic-width",
+  "height",
+  "left",
+  "margin-bottom",
+  "margin-left",
+  "margin-right",
+  "margin-top",
+  "max-height",
+  "max-width",
+  "min-height",
+  "min-width",
+  "overflow-x",
+  "overflow-y",
+  "overscroll-behavior-x",
+  "overscroll-behavior-y",
+  "padding-bottom",
+  "padding-left",
+  "padding-right",
+  "padding-top",
+  "right",
+  "scroll-margin-bottom",
+  "scroll-margin-left",
+  "scroll-margin-right",
+  "scroll-margin-top",
+  "scroll-padding-bottom",
+  "scroll-padding-left",
+  "scroll-padding-right",
+  "scroll-padding-top",
+  "top",
+  "width",
 ];
 
 /// The physical units `require-logical-units` knows.
-const PHYSICAL_UNITS: &[&str] = &["cqh", "cqw", "dvh", "dvw", "lvh", "lvw", "svh", "svw", "vh", "vw"];
+const PHYSICAL_UNITS: &[&str] = &[
+  "cqh", "cqw", "dvh", "dvw", "lvh", "lvw", "svh", "svw", "vh", "vw",
+];
 
 declare_rule! {
   /// Reports a physical directional keyword where a logical one exists.
@@ -89,24 +137,37 @@ pub struct LogicalUnitsCheck {
 
 impl LogicalKeywordsCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
-    Ok(Self { ignore: read_ignore(setting, KEYWORD_PROPERTIES)? })
+    Ok(Self {
+      ignore: read_ignore(setting, KEYWORD_PROPERTIES)?,
+    })
   }
 }
 impl LogicalPropertiesCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
-    Ok(Self { ignore: read_ignore(setting, PHYSICAL_PROPERTIES)? })
+    Ok(Self {
+      ignore: read_ignore(setting, PHYSICAL_PROPERTIES)?,
+    })
   }
 }
 impl LogicalUnitsCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
-    Ok(Self { ignore: read_ignore(setting, PHYSICAL_UNITS)? })
+    Ok(Self {
+      ignore: read_ignore(setting, PHYSICAL_UNITS)?,
+    })
   }
 }
 
 /// The properties that take directional keywords.
 const KEYWORD_PROPERTIES: &[&str] = &[
-  "box-orient", "caption-side", "clear", "float", "offset-anchor", "offset-position", "resize",
-  "text-align", "text-align-last",
+  "box-orient",
+  "caption-side",
+  "clear",
+  "float",
+  "offset-anchor",
+  "offset-position",
+  "resize",
+  "text-align",
+  "text-align-last",
 ];
 
 /// The logical keyword for a physical `keyword` of `property`.
@@ -141,12 +202,15 @@ fn physical_keywords(value: &str) -> Vec<String> {
     while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_') {
       j += 1;
     }
-    let at_boundary = word_start == 0 || !(bytes[word_start - 1].is_ascii_alphanumeric() || bytes[word_start - 1] == b'_');
-    if j > word_start && at_boundary && bytes.get(j) == Some(&b'(') {
-      if let Some(close) = value[j..].find(')') {
-        i = j + close + 1;
-        continue;
-      }
+    let at_boundary = word_start == 0
+      || !(bytes[word_start - 1].is_ascii_alphanumeric() || bytes[word_start - 1] == b'_');
+    if j > word_start
+      && at_boundary
+      && bytes.get(j) == Some(&b'(')
+      && let Some(close) = value[j..].find(')')
+    {
+      i = j + close + 1;
+      continue;
     }
     let ch_len = value[i..].chars().next().map_or(1, char::len_utf8);
     stripped.push_str(&value[i..i + ch_len]);
@@ -157,7 +221,17 @@ fn physical_keywords(value: &str) -> Vec<String> {
     .split(|c: char| c.is_whitespace() || c == ',')
     .filter(|token| !token.is_empty() && token.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
     .filter(|token| {
-      ["horizontal", "vertical", "x", "y", "bottom", "left", "right", "top"].contains(token)
+      [
+        "horizontal",
+        "vertical",
+        "x",
+        "y",
+        "bottom",
+        "left",
+        "right",
+        "top",
+      ]
+      .contains(token)
     })
     .map(str::to_string)
     .collect()
@@ -170,7 +244,8 @@ impl Check for LogicalKeywordsCheck {
     let mut diagnostics = Vec::new();
     for decl in tree.walk_decls() {
       let property = decl.prop();
-      if !KEYWORD_PROPERTIES.contains(&property) || self.ignore.iter().any(|name| name == property) {
+      if !KEYWORD_PROPERTIES.contains(&property) || self.ignore.iter().any(|name| name == property)
+      {
         continue;
       }
       let mut reported: Vec<String> = Vec::new();
@@ -272,13 +347,19 @@ impl Check for LogicalPropertiesCheck {
       let Some(logical) = logical_property(&sanitized) else {
         continue;
       };
-      if self.ignore.iter().any(|name| *name == sanitized || name == raw) {
+      if self
+        .ignore
+        .iter()
+        .any(|name| *name == sanitized || name == raw)
+      {
         continue;
       }
       diagnostics.push(
         Diagnostic::new(
           PROPERTIES_NAME,
-          format!("Unexpected physical CSS property {raw}. Please use the logical equivalent — {logical}"),
+          format!(
+            "Unexpected physical CSS property {raw}. Please use the logical equivalent — {logical}"
+          ),
         )
         .message_args([raw, logical])
         .span(decl.span()),
@@ -323,11 +404,15 @@ impl Check for LogicalUnitsCheck {
         if self.ignore.iter().any(|name| name == unit) {
           continue;
         }
-        let Some(logical) = logical_unit(unit) else { continue };
+        let Some(logical) = logical_unit(unit) else {
+          continue;
+        };
         diagnostics.push(
           Diagnostic::new(
             UNITS_NAME,
-            format!("Unexpected physical CSS unit {unit}. Please use the logical equivalent — {logical}"),
+            format!(
+              "Unexpected physical CSS unit {unit}. Please use the logical equivalent — {logical}"
+            ),
           )
           .message_args([unit, logical])
           .span(decl.span()),

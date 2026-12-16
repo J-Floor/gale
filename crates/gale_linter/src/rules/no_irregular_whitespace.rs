@@ -35,10 +35,9 @@ impl NoIrregularWhitespaceCheck {
 
 /// The characters Stylelint's `IRREGULAR_WHITESPACES` lists.
 const IRREGULAR_WHITESPACE_CHARS: &[char] = &[
-  '\u{000B}', '\u{000C}', '\u{00A0}', '\u{0085}', '\u{1680}', '\u{180E}', '\u{FEFF}',
-  '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}',
-  '\u{2007}', '\u{2008}', '\u{2009}', '\u{200A}', '\u{200B}', '\u{2028}', '\u{2029}',
-  '\u{202F}', '\u{205F}', '\u{3000}',
+  '\u{000B}', '\u{000C}', '\u{00A0}', '\u{0085}', '\u{1680}', '\u{180E}', '\u{FEFF}', '\u{2000}',
+  '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}',
+  '\u{2009}', '\u{200A}', '\u{200B}', '\u{2028}', '\u{2029}', '\u{202F}', '\u{205F}', '\u{3000}',
 ];
 
 /// The declarations whose strings Stylelint still checks, because grid
@@ -75,7 +74,9 @@ fn skipped_ranges(text: &str, base: usize, skips: Skips, out: &mut Vec<(usize, u
       }
       b'/' if bytes.get(i + 1) == Some(&b'*') => {
         let start = i;
-        i = text[i + 2..].find("*/").map_or(bytes.len(), |end| i + 2 + end + 2);
+        i = text[i + 2..]
+          .find("*/")
+          .map_or(bytes.len(), |end| i + 2 + end + 2);
         if skips.comments {
           out.push((base + start, base + i));
         }
@@ -120,27 +121,47 @@ impl Check for NoIrregularWhitespaceCheck {
     }
     for rule in tree.walk_rules() {
       let text = rule.raw_selector();
-      let skips = Skips { strings: false, comments: true, attributes: true };
+      let skips = Skips {
+        strings: false,
+        comments: true,
+        attributes: true,
+      };
       skipped_ranges(&text, rule.selector_start(), skips, &mut skipped);
     }
     for decl in tree.walk_decls() {
       let grid = GRID_STRING_PROPS.contains(&decl.prop().to_ascii_lowercase().as_str());
-      let skips = Skips { strings: !grid, comments: true, attributes: false };
+      let skips = Skips {
+        strings: !grid,
+        comments: true,
+        attributes: false,
+      };
       skipped_ranges(&decl.raw_value(), decl.value_start(), skips, &mut skipped);
     }
     for at_rule in tree.walk_at_rules() {
-      let skips = Skips { strings: true, comments: false, attributes: false };
-      skipped_ranges(&at_rule.raw_params(), at_rule.params_start(), skips, &mut skipped);
+      let skips = Skips {
+        strings: true,
+        comments: false,
+        attributes: false,
+      };
+      skipped_ranges(
+        &at_rule.raw_params(),
+        at_rule.params_start(),
+        skips,
+        &mut skipped,
+      );
     }
-    let skipped_at = |offset: usize| skipped.iter().any(|&(start, end)| offset >= start && offset < end);
+    let skipped_at = |offset: usize| {
+      skipped
+        .iter()
+        .any(|&(start, end)| offset >= start && offset < end)
+    };
 
     let mut diagnostics = Vec::new();
     let mut run: Option<(usize, usize)> = None;
     let flush = |run: &mut Option<(usize, usize)>, diagnostics: &mut Vec<Diagnostic>| {
       if let Some((start, end)) = run.take() {
-        diagnostics.push(
-          Diagnostic::new(NAME, "Irregular whitespace").span(Span::new(start, end - start)),
-        );
+        diagnostics
+          .push(Diagnostic::new(NAME, "Irregular whitespace").span(Span::new(start, end - start)));
       }
     };
     for (offset, ch) in source.char_indices() {

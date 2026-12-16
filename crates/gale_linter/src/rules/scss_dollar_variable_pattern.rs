@@ -85,9 +85,12 @@ impl Check for ScssDollarVariablePatternCheck {
         // stylelint-scss reports the variable (`word: prop`).
         let name = decl.prop().trim_start_matches('$');
         let pattern = self.pattern.source.as_str();
-        Diagnostic::new(NAME, format!("Expected \"{name}\" to match pattern \"{pattern}\""))
-          .message_args([name, pattern])
-          .span(Span::new(decl.prop_start(), decl.prop().len()))
+        Diagnostic::new(
+          NAME,
+          format!("Expected \"{name}\" to match pattern \"{pattern}\""),
+        )
+        .message_args([name, pattern])
+        .span(Span::new(decl.prop_start(), decl.prop().len()))
       })
       .collect()
   }
@@ -197,7 +200,7 @@ mod tests {
     let source = "a { b: c; }\n$myVar: red;";
     let d = check(None, source);
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("Expected $ variable name"));
+    assert!(d[0].message.contains("to match pattern"));
     assert_eq!(&source[d[0].span.offset..d[0].span.end()], "$myVar");
   }
 
@@ -240,7 +243,7 @@ mod tests {
     // $otherBad is NOT the loop iterator — should still be checked.
     let d = check(None, "@each $name in $list { $otherBad: \"test\"; }");
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("Expected $ variable name"));
+    assert!(d[0].message.contains("to match pattern"));
   }
 
   // -- ignoreInside tests --
@@ -258,7 +261,7 @@ mod tests {
     // Top-level variable that doesn't match — should still be reported
     let d = check(Some(opts), "$bad-name: red;");
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("Expected $ variable name"));
+    assert!(d[0].message.contains("to match pattern"));
   }
 
   #[test]
@@ -331,7 +334,7 @@ mod tests {
     // Without ignoreInside, vars in @mixin (non-loop) should still be checked
     let d = check(None, "@mixin my-mixin { $myBadVar: red; }");
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("Expected $ variable name"));
+    assert!(d[0].message.contains("to match pattern"));
   }
 
   #[test]

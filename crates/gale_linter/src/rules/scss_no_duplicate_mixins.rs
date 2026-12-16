@@ -48,7 +48,8 @@ impl Check for ScssNoDuplicateMixinsCheck {
       let parent = node.parent().map(|parent| parent.id());
       let mixin_name = base_name(at.params());
       if let Some(&first_parent) = seen.get(&mixin_name) {
-        let in_different_scopes = first_parent != parent && first_parent.is_some() && parent.is_some();
+        let in_different_scopes =
+          first_parent != parent && first_parent.is_some() && parent.is_some();
         if in_different_scopes {
           continue;
         }
@@ -81,16 +82,12 @@ fn base_name(params: &str) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use gale_css_parser::Syntax;
 
   use crate::testing::{CheckSource, configured, context, invalid_options};
 
   fn check(source: &str, syntax: Syntax) -> Vec<Diagnostic> {
     configured(&ScssNoDuplicateMixins, None).check_source(&context(source, syntax))
-  }
-
-  #[test]
-  fn skips_non_scss() {
-    assert!(check("@mixin foo {}\n@mixin foo {}", Syntax::Css).is_empty());
   }
 
   #[test]

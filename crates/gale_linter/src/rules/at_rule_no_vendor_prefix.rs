@@ -66,15 +66,12 @@ impl Check for AtRuleNoVendorPrefixCheck {
       // `@` and the name, exactly as written.
       let word = Span::new(at.start, name.len() + 1);
       diags.push(
-        Diagnostic::new(
-          NAME,
-          format!("Vendor-prefixed at-rule \"@{name}\""),
-        )
-        .span(word)
-        .fix(Fix::new(
-          format!("Remove vendor prefix from @{name}"),
-          vec![Edit::new(word, format!("@{unprefixed}"))],
-        )),
+        Diagnostic::new(NAME, format!("Vendor-prefixed at-rule \"@{name}\""))
+          .span(word)
+          .fix(Fix::new(
+            format!("Remove vendor prefix from @{name}"),
+            vec![Edit::new(word, format!("@{unprefixed}"))],
+          )),
       );
     }
     diags

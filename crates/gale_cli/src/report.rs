@@ -188,7 +188,7 @@ pub(crate) fn report(mut results: Vec<LintResult>, opts: &ReportOptions<'_>) -> 
   if let Some(max) = opts.max_warnings
     && total_warnings > max
   {
-    eprintln!("Found {total_warnings} warning(s) (max allowed: {max})");
+    eprintln!("Max warnings exceeded: {total_warnings} found. {max} allowed");
     return EXIT_LINT_PROBLEM;
   }
   if count(Severity::Error) > 0

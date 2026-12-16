@@ -48,30 +48,78 @@ const IGNORES: &[Ignore] = &[
     property: "display",
     value: "inline",
     ignored: &[
-      "width", "min-width", "max-width", "height", "min-height", "max-height", "margin",
-      "margin-top", "margin-bottom", "overflow", "overflow-x", "overflow-y", "inline-size",
-      "min-inline-size", "max-inline-size", "block-size", "min-block-size", "max-block-size",
-      "margin-block-start", "margin-block-end", "overflow-block", "overflow-inline",
+      "width",
+      "min-width",
+      "max-width",
+      "height",
+      "min-height",
+      "max-height",
+      "margin",
+      "margin-top",
+      "margin-bottom",
+      "overflow",
+      "overflow-x",
+      "overflow-y",
+      "inline-size",
+      "min-inline-size",
+      "max-inline-size",
+      "block-size",
+      "min-block-size",
+      "max-block-size",
+      "margin-block-start",
+      "margin-block-end",
+      "overflow-block",
+      "overflow-inline",
     ],
   },
-  Ignore { property: "display", value: "list-item", ignored: &["vertical-align"] },
-  Ignore { property: "display", value: "block", ignored: &["vertical-align"] },
-  Ignore { property: "display", value: "flex", ignored: &["vertical-align"] },
-  Ignore { property: "display", value: "table", ignored: &["vertical-align"] },
+  Ignore {
+    property: "display",
+    value: "list-item",
+    ignored: &["vertical-align"],
+  },
+  Ignore {
+    property: "display",
+    value: "block",
+    ignored: &["vertical-align"],
+  },
+  Ignore {
+    property: "display",
+    value: "flex",
+    ignored: &["vertical-align"],
+  },
+  Ignore {
+    property: "display",
+    value: "table",
+    ignored: &["vertical-align"],
+  },
   Ignore {
     property: "display",
     value: "/^table-(row|row-group|column|column-group|header-group|footer-group|cell)$/",
     ignored: &[
-      "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
-      "margin-block-start", "margin-inline-end", "margin-block-end", "margin-inline-start",
+      "margin",
+      "margin-top",
+      "margin-right",
+      "margin-bottom",
+      "margin-left",
+      "margin-block-start",
+      "margin-inline-end",
+      "margin-block-end",
+      "margin-inline-start",
     ],
   },
   Ignore {
     property: "display",
     value: "/^table-(row|row-group|column|column-group|header-group|footer-group)$/",
     ignored: &[
-      "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
-      "padding-block-start", "padding-inline-end", "padding-block-end", "padding-inline-start",
+      "padding",
+      "padding-top",
+      "padding-right",
+      "padding-bottom",
+      "padding-left",
+      "padding-block-start",
+      "padding-inline-end",
+      "padding-block-end",
+      "padding-inline-start",
     ],
   },
   Ignore {
@@ -82,34 +130,79 @@ const IGNORES: &[Ignore] = &[
   Ignore {
     property: "display",
     value: "/^table-(row|row-group)$/",
-    ignored: &["width", "min-width", "max-width", "inline-size", "min-inline-size", "max-inline-size"],
+    ignored: &[
+      "width",
+      "min-width",
+      "max-width",
+      "inline-size",
+      "min-inline-size",
+      "max-inline-size",
+    ],
   },
   Ignore {
     property: "display",
     value: "/^table-(column|column-group)$/",
-    ignored: &["height", "min-height", "max-height", "block-size", "min-block-size", "max-block-size"],
+    ignored: &[
+      "height",
+      "min-height",
+      "max-height",
+      "block-size",
+      "min-block-size",
+      "max-block-size",
+    ],
   },
-  Ignore { property: "float", value: "left", ignored: &["vertical-align"] },
-  Ignore { property: "float", value: "right", ignored: &["vertical-align"] },
+  Ignore {
+    property: "float",
+    value: "left",
+    ignored: &["vertical-align"],
+  },
+  Ignore {
+    property: "float",
+    value: "right",
+    ignored: &["vertical-align"],
+  },
   Ignore {
     property: "position",
     value: "static",
     ignored: &[
-      "top", "right", "bottom", "left", "z-index", "inset-block-start", "inset-inline-end",
-      "inset-block-end", "inset-inline-start",
+      "top",
+      "right",
+      "bottom",
+      "left",
+      "z-index",
+      "inset-block-start",
+      "inset-inline-end",
+      "inset-block-end",
+      "inset-inline-start",
     ],
   },
-  Ignore { property: "position", value: "absolute", ignored: &["float", "clear", "vertical-align"] },
-  Ignore { property: "position", value: "fixed", ignored: &["float", "clear", "vertical-align"] },
-  Ignore { property: "list-style-type", value: "none", ignored: &["list-style-image"] },
-  Ignore { property: "overflow", value: "visible", ignored: &["resize"] },
+  Ignore {
+    property: "position",
+    value: "absolute",
+    ignored: &["float", "clear", "vertical-align"],
+  },
+  Ignore {
+    property: "position",
+    value: "fixed",
+    ignored: &["float", "clear", "vertical-align"],
+  },
+  Ignore {
+    property: "list-style-type",
+    value: "none",
+    ignored: &["list-style-image"],
+  },
+  Ignore {
+    property: "overflow",
+    value: "visible",
+    ignored: &["resize"],
+  },
 ];
 
 /// The plugin's `matchesStringOrRegExp`: `/regex/` (or `/regex/i`) or an
 /// exact string.
 fn matches(input: &str, comparison: &str) -> bool {
-  let is_regex = comparison.starts_with('/')
-    && (comparison.ends_with('/') || comparison.ends_with("/i"));
+  let is_regex =
+    comparison.starts_with('/') && (comparison.ends_with('/') || comparison.ends_with("/i"));
   if !is_regex {
     return input == comparison;
   }
@@ -142,14 +235,24 @@ impl Check for PluginDeclarationBlockNoIgnoredPropertiesCheck {
         let unprefixed_prop = autoprefixable::unprefixed(prop).to_lowercase();
         let unprefixed_value = autoprefixable::unprefixed(value).to_lowercase();
         for ignore in IGNORES {
-          if !matches(&unprefixed_prop, ignore.property) || !matches(&unprefixed_value, ignore.value) {
+          if !matches(&unprefixed_prop, ignore.property)
+            || !matches(&unprefixed_value, ignore.value)
+          {
             continue;
           }
-          let Some(parent) = decl.node().parent() else { continue };
+          let Some(parent) = decl.node().parent() else {
+            continue;
+          };
           let declared = decl.source_text().trim_end_matches(';');
           for (node_index, node) in parent.children().enumerate() {
-            let Some(sibling) = node.as_decl() else { continue };
-            if !ignore.ignored.contains(&sibling.prop().to_lowercase().as_str()) || index == node_index {
+            let Some(sibling) = node.as_decl() else {
+              continue;
+            };
+            if !ignore
+              .ignored
+              .contains(&sibling.prop().to_lowercase().as_str())
+              || index == node_index
+            {
               continue;
             }
             diagnostics.push(

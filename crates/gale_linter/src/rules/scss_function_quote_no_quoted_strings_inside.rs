@@ -35,12 +35,14 @@ impl ScssFunctionQuoteNoQuotedStringsInsideCheck {
   }
 }
 
-
 /// The kind of the last node in each `$variable` declaration's value, as
 /// stylelint-scss's `vars` table records it.
 fn variable_kinds(tree: &PostcssTree) -> HashMap<String, NodeKind> {
   let mut vars = HashMap::new();
-  for decl in tree.walk_decls().filter(|decl| decl.prop().starts_with('$')) {
+  for decl in tree
+    .walk_decls()
+    .filter(|decl| decl.prop().starts_with('$'))
+  {
     let parsed = value_parser::parse(decl.value());
     value_parser::walk(&parsed, &mut |node| {
       vars.insert(decl.prop().to_string(), node.kind);
@@ -58,16 +60,17 @@ impl Check for ScssFunctionQuoteNoQuotedStringsInsideCheck {
     for decl in tree.walk_decls() {
       let parsed = value_parser::parse(decl.value());
       value_parser::walk(&parsed, &mut |node| {
-        if node.is_function() && node.value == "quote" && !is_native_css_function(node.value) {
-          if let Some(first) = node.nodes.first()
-            && (first.quote.is_some() || vars.get(first.value) == Some(&NodeKind::String))
-          {
-            let start = decl.value_start() + node.source_index;
-            diagnostics.push(
-              Diagnostic::new(NAME, "Quote function used with an already-quoted string")
-                .span(Span::new(start, node.value.len())),
-            );
-          }
+        if node.is_function()
+          && node.value == "quote"
+          && !is_native_css_function(node.value)
+          && let Some(first) = node.nodes.first()
+          && (first.quote.is_some() || vars.get(first.value) == Some(&NodeKind::String))
+        {
+          let start = decl.value_start() + node.source_index;
+          diagnostics.push(
+            Diagnostic::new(NAME, "Quote function used with an already-quoted string")
+              .span(Span::new(start, node.value.len())),
+          );
         }
         true
       });
@@ -139,7 +142,7 @@ mod tests {
     let source = "@mixin m { content: quote(\"x\"); }\na { content: quote(\"x\"); }";
     let d = rule.check_source(&scss_ctx_with_source(source));
     let spans: Vec<(usize, usize)> = d.iter().map(|d| (d.span.offset, d.span.length)).collect();
-    assert_eq!(spans, [(11, 20), (38, 20)]);
+    assert_eq!(spans, [(20, 5), (47, 5)]);
   }
 
   #[test]

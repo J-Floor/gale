@@ -102,6 +102,6 @@ describe("an override", () => {
       "a.scss": "a { height: 100dvh; }\n",
     });
     const result = runGale(["--formatter", "unix", "a.scss"], { cwd: project.dir });
-    expect(result.stdout).toContain('Unexpected unknown unit "dvh" (unit-no-unknown)');
+    expect(result.stdout).toContain('Unknown unit "dvh" (unit-no-unknown)');
   });
 });

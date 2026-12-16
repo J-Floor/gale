@@ -410,12 +410,23 @@ fn github_message(text: &str, rule: &str) -> String {
   let Some((url, fixable, deprecated)) = rule_metadata(rule) else {
     return text.to_string();
   };
-  let marks: Vec<&str> = [fixable.then_some("maybe fixable"), deprecated.then_some("deprecated")]
-    .into_iter()
-    .flatten()
-    .collect();
-  let marks = if marks.is_empty() { String::new() } else { format!(" [{}]", marks.join(", ")) };
-  let link = if url.is_empty() { String::new() } else { format!(" - {url}") };
+  let marks: Vec<&str> = [
+    fixable.then_some("maybe fixable"),
+    deprecated.then_some("deprecated"),
+  ]
+  .into_iter()
+  .flatten()
+  .collect();
+  let marks = if marks.is_empty() {
+    String::new()
+  } else {
+    format!(" [{}]", marks.join(", "))
+  };
+  let link = if url.is_empty() {
+    String::new()
+  } else {
+    format!(" - {url}")
+  };
   format!("{text}{marks}{link}")
 }
 
@@ -428,7 +439,10 @@ impl Formatter for GithubFormatter {
       let mut warnings: Vec<StylelintWarning> = result.warnings.clone();
       for error in &result.parse_errors {
         let text = error.get("text").and_then(|v| v.as_str()).unwrap_or("");
-        let kind = error.get("stylelintType").and_then(|v| v.as_str()).unwrap_or("");
+        let kind = error
+          .get("stylelintType")
+          .and_then(|v| v.as_str())
+          .unwrap_or("");
         warnings.push(StylelintWarning {
           line: error.get("line").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
           column: error.get("column").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
@@ -442,8 +456,15 @@ impl Formatter for GithubFormatter {
       warnings.sort_by_key(|warning| (warning.line != 0, warning.line, warning.column));
       for warning in warnings {
         let message = github_message(&warning.text, &warning.rule);
-        let severity = if warning.severity.is_empty() { "error" } else { warning.severity.as_str() };
-        let location = format!("file={},line={},col={}", result.source, warning.line, warning.column);
+        let severity = if warning.severity.is_empty() {
+          "error"
+        } else {
+          warning.severity.as_str()
+        };
+        let location = format!(
+          "file={},line={},col={}",
+          result.source, warning.line, warning.column
+        );
         lines.push(match (warning.end_line, warning.end_column) {
           (Some(end_line), Some(end_column)) => format!(
             "::{severity} {location},endLine={end_line},endColumn={end_column},title=Stylelint problem::{message}"

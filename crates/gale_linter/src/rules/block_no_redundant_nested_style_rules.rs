@@ -44,12 +44,7 @@ impl Check for BlockNoRedundantNestedStyleRulesCheck {
       .walk_rules()
       .filter(|rule| rule.parent().is_some() && rule.is_standard_syntax() && rule.selector() == "&")
       .map(|rule| {
-        Diagnostic::new(
-          NAME,
-          "Redundant nested style rule"
-            .to_string(),
-        )
-        .span(rule.span())
+        Diagnostic::new(NAME, "Redundant nested style rule".to_string()).span(rule.span())
       })
       .collect()
   }
@@ -72,8 +67,7 @@ mod tests {
     let source = ".a { & { color: red; } }";
     let diags = check(source, Syntax::Css);
     assert_eq!(diags.len(), 1);
-    assert!(diags[0].message.contains("redundant"));
-    assert!(diags[0].message.contains("&"));
+    assert_eq!(diags[0].message, "Redundant nested style rule");
     assert_eq!(diags[0].span.offset, 5);
     assert_eq!(diags[0].span.length, "& { color: red; }".len());
   }

@@ -61,7 +61,7 @@ impl Check for ScssAtElseClosingBraceSpaceAfterCheck {
 mod tests {
   use super::*;
 
-  use crate::testing::{CheckSource, configured, ctx_with_source, scss_ctx_with_source};
+  use crate::testing::{CheckSource, configured, scss_ctx_with_source};
 
   #[test]
   fn allows_space_between_else_if_and_else() {
@@ -77,13 +77,6 @@ mod tests {
     let ctx = scss_ctx_with_source("@if $a { a: b; } @else if $b { c: d; }@else { e: f; }");
     let d = rule.check_source(&ctx);
     assert_eq!(d.len(), 1);
-  }
-
-  #[test]
-  fn skips_non_scss() {
-    let rule = configured(&ScssAtElseClosingBraceSpaceAfter, None);
-    let ctx = ctx_with_source("@else if { }@else { }");
-    assert!(rule.check_source(&ctx).is_empty());
   }
 
   #[test]

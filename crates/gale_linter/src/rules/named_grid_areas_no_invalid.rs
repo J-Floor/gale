@@ -77,7 +77,10 @@ impl Check for NamedGridAreasNoInvalidCheck {
     let mut diagnostics = Vec::new();
     for decl in tree.walk_decls() {
       let prop = decl.prop().to_ascii_lowercase();
-      if !matches!(prop.as_str(), "grid" | "grid-template" | "grid-template-areas") {
+      if !matches!(
+        prop.as_str(),
+        "grid" | "grid-template" | "grid-template-areas"
+      ) {
         continue;
       }
       let value = decl.value();
@@ -117,7 +120,10 @@ impl Check for NamedGridAreasNoInvalidCheck {
         continue;
       }
       let Some(first) = areas.first() else { continue };
-      if let Some(uneven) = areas.iter().find(|area| area.values.len() != first.values.len()) {
+      if let Some(uneven) = areas
+        .iter()
+        .find(|area| area.values.len() != first.values.len())
+      {
         diagnostics.push(complain(
           "Expected same number of cell tokens in each string".to_string(),
           &[],
@@ -192,8 +198,10 @@ mod tests {
     let node = decl("grid-template-areas", r#""a a" "b a""#);
     let d = rule.check_source(&ctx_with_source(&node));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("does not form a rectangle"));
-    assert!(d[0].message.contains("\"a\""));
+    assert_eq!(
+      d[0].message,
+      "Expected single filled-in rectangle for \"a\""
+    );
   }
 
   #[test]
@@ -203,7 +211,10 @@ mod tests {
     let node = decl("grid-template-areas", r#""a b" "a a""#);
     let d = rule.check_source(&ctx_with_source(&node));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("does not form a rectangle"));
+    assert_eq!(
+      d[0].message,
+      "Expected single filled-in rectangle for \"a\""
+    );
   }
 
   #[test]

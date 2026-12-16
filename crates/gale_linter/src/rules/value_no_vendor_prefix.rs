@@ -75,11 +75,8 @@ impl Check for ValueNoVendorPrefixCheck {
         };
         let start = decl.value_start() + node.source_index;
         let text = Span::new(start + text_offset, node.value.len());
-        let diag = Diagnostic::new(
-          NAME,
-          format!("Vendor-prefixed value \"{}\"", node.value),
-        )
-        .span(Span::new(start, node.value.len()));
+        let diag = Diagnostic::new(NAME, format!("Vendor-prefixed value \"{}\"", node.value))
+          .span(Span::new(start, node.value.len()));
         diags.push(if fixable {
           diag.fix(Fix::new(
             format!("Remove the vendor prefix from \"{}\"", node.value),

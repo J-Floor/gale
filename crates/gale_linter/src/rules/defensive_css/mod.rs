@@ -19,7 +19,10 @@ const SCROLLBAR_GUTTER: &str = "defensive-css/require-scrollbar-gutter";
 
 /// A primary option that is `true` or `false` (neither turns the rule off).
 fn read_primary(options: &mut crate::options::Options) {
-  options.primary_value(&[Accept::True, Accept::Test(|value| value == &Value::Bool(false))]);
+  options.primary_value(&[
+    Accept::True,
+    Accept::Test(|value| value == &Value::Bool(false)),
+  ]);
 }
 
 /// The plugin's `validateBasicOption`: a boolean, an object with a valid
@@ -156,7 +159,10 @@ impl RequireOverscrollBehaviorCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
     let mut options = setting.options();
     read_primary(&mut options);
-    let (x, y) = (axis_enabled(&mut options, "x"), axis_enabled(&mut options, "y"));
+    let (x, y) = (
+      axis_enabled(&mut options, "x"),
+      axis_enabled(&mut options, "y"),
+    );
     options.finish()?;
     Ok(Self { x, y })
   }
@@ -165,7 +171,10 @@ impl RequireScrollbarGutterCheck {
   fn from_setting(setting: &Setting, _env: &LintEnv) -> Result<Self, Vec<InvalidOption>> {
     let mut options = setting.options();
     read_primary(&mut options);
-    let (x, y) = (axis_enabled(&mut options, "x"), axis_enabled(&mut options, "y"));
+    let (x, y) = (
+      axis_enabled(&mut options, "x"),
+      axis_enabled(&mut options, "y"),
+    );
     options.finish()?;
     Ok(Self { x, y })
   }
@@ -174,7 +183,9 @@ impl RequireScrollbarGutterCheck {
 /// `hasMatchingAncestor` for the `@media` test of `no-accidental-hover`.
 fn in_hover_media(node: NodeRef) -> bool {
   node.ancestors().any(|ancestor| {
-    ancestor.as_at_rule().is_some_and(|at| at.name() == "media" && at.params().contains("hover"))
+    ancestor
+      .as_at_rule()
+      .is_some_and(|at| at.name() == "media" && at.params().contains("hover"))
   })
 }
 
@@ -185,7 +196,8 @@ impl Check for NoAccidentalHoverCheck {
     let mut diagnostics = Vec::new();
     for rule in tree.walk_rules() {
       let selector = rule.selector();
-      if !selector.contains(":hover") || has_not_with_hover(selector) || in_hover_media(rule.node()) {
+      if !selector.contains(":hover") || has_not_with_hover(selector) || in_hover_media(rule.node())
+      {
         continue;
       }
       diagnostics.push(
@@ -207,7 +219,9 @@ impl Check for NoAccidentalHoverCheck {
 fn has_not_with_hover(selector: &str) -> bool {
   selector.match_indices(":not(").any(|(at, _)| {
     let rest = &selector[at + 5..];
-    rest.find(')').is_some_and(|close| rest[..close].contains(":hover"))
+    rest
+      .find(')')
+      .is_some_and(|close| rest[..close].contains(":hover"))
   })
 }
 
@@ -245,7 +259,16 @@ impl Check for NoMixedVendorPrefixesCheck {
 /// `/(^|\\s)(no-repeat|repeat(-[xy])?|space|round)(\\s|$)/i`.
 fn has_shorthand_repeat(value: &str) -> bool {
   let lower = value.to_ascii_lowercase();
-  ["no-repeat", "repeat-x", "repeat-y", "repeat", "space", "round"].iter().any(|word| {
+  [
+    "no-repeat",
+    "repeat-x",
+    "repeat-y",
+    "repeat",
+    "space",
+    "round",
+  ]
+  .iter()
+  .any(|word| {
     lower.match_indices(word).any(|(at, _)| {
       let before = lower[..at].chars().next_back();
       let after = lower[at + word.len()..].chars().next();
@@ -260,8 +283,10 @@ impl Check for RequireBackgroundRepeatCheck {
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in tree.walk_rules() {
-      let (mut has_image, mut has_repeat, mut image_node): (bool, bool, Option<DeclRef>) = (false, false, None);
-      let (mut has_mask, mut has_mask_repeat, mut mask_node): (bool, bool, Option<DeclRef>) = (false, false, None);
+      let (mut has_image, mut has_repeat, mut image_node): (bool, bool, Option<DeclRef>) =
+        (false, false, None);
+      let (mut has_mask, mut has_mask_repeat, mut mask_node): (bool, bool, Option<DeclRef>) =
+        (false, false, None);
       for decl in rule.node().walk_decls() {
         let (prop, value) = (decl.prop(), decl.value());
         if self.background {
@@ -292,7 +317,11 @@ impl Check for RequireBackgroundRepeatCheck {
         }
       }
       let selector = rule.selector();
-      if self.background && has_image && !has_repeat && let Some(node) = image_node {
+      if self.background
+        && has_image
+        && !has_repeat
+        && let Some(node) = image_node
+      {
         diagnostics.push(
           Diagnostic::new(
             BACKGROUND_REPEAT,
@@ -304,7 +333,11 @@ impl Check for RequireBackgroundRepeatCheck {
           .span(node.node().word_span(selector)),
         );
       }
-      if self.mask && has_mask && !has_mask_repeat && let Some(node) = mask_node {
+      if self.mask
+        && has_mask
+        && !has_mask_repeat
+        && let Some(node) = mask_node
+      {
         diagnostics.push(
           Diagnostic::new(
             BACKGROUND_REPEAT,
@@ -458,7 +491,12 @@ impl Check for RequireScrollbarGutterCheck {
       let Some(node) = overflow else { continue };
       let template = "Expected scrollbar-gutter property when using scrollable overflow at selector \"{selector}\". Learn more: https://defensivecss.dev/tip/scrollbar-gutter";
       if (self.x && scroll_x && !gutter) || (self.y && scroll_y && !gutter) {
-        diagnostics.push(scroll_report(SCROLLBAR_GUTTER, node, rule.selector(), template));
+        diagnostics.push(scroll_report(
+          SCROLLBAR_GUTTER,
+          node,
+          rule.selector(),
+          template,
+        ));
       }
     }
     diagnostics

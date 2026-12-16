@@ -82,6 +82,7 @@ impl Check for NoInvalidPositionAtImportRuleCheck {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use gale_css_parser::Syntax;
 
   use crate::testing::{CheckSource, configured, context, lint};
 
@@ -99,17 +100,17 @@ mod tests {
     let d = configured(&NoInvalidPositionAtImportRule, None)
       .check_source(&context("a {}\n@import url(\"a.css\");", Syntax::Css));
     assert_eq!(d.len(), 1);
-    assert!(d[0].message.contains("@import"));
+    assert_eq!(d[0].message, "Invalid position for @import rule");
     assert_eq!(
       reported("a {}\n@IMPORT \"a.css\";", Syntax::Less),
-      ["@IMPORT \"a.css\";"]
+      ["@IMPORT \"a.css\""]
     );
   }
 
   #[test]
   fn reports_imports_in_blocks_after_other_statements() {
     let source = "@media print { @import \"a.css\"; }";
-    assert_eq!(reported(source, Syntax::Css), ["@import \"a.css\";"]);
+    assert_eq!(reported(source, Syntax::Css), ["@import \"a.css\""]);
   }
 
   #[test]
@@ -135,8 +136,11 @@ mod tests {
   }
 
   #[test]
-  fn skips_rule_entirely_in_scss() {
-    assert!(reported("a {}\n@import \"a\";", Syntax::Scss).is_empty());
+  fn reports_in_scss_as_stylelint_does_with_postcss_scss() {
+    assert_eq!(
+      reported("a {}\n@import \"a\";", Syntax::Scss),
+      ["@import \"a\""]
+    );
   }
 
   #[test]
