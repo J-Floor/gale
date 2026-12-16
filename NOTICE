@@ -1,0 +1,42 @@
+Gale — third-party attributions
+===============================
+
+Gale is MIT licensed (see LICENSE). Its rules, messages, algorithms and
+generated reference data are ported from the projects below. Each keeps its own
+license; the original copyright notices apply to the ported parts.
+
+Ported or reimplemented behavior
+--------------------------------
+Stylelint 17.16.0                      MIT      https://github.com/stylelint/stylelint
+  Core rules, messages, option handling, result and formatter shapes.
+PostCSS 8.5                            MIT      https://github.com/postcss/postcss
+  Source positions and range rules (`rangeBy`) that Gale's spans follow.
+postcss-scss 4.0                       MIT      https://github.com/postcss/postcss-scss
+  The parse that every file, `.css` included, goes through in SCSS mode.
+postcss-value-parser, postcss-selector-parser  MIT
+  Value and selector word boundaries the rules report on.
+stylelint-scss 7.5                     MIT      https://github.com/stylelint-scss/stylelint-scss
+@stylistic/stylelint-plugin            MIT      https://github.com/stylelint-stylistic/stylelint-stylistic
+stylelint-use-nesting 6.0              CC0-1.0  https://github.com/csstools/stylelint-use-nesting
+stylelint-plugin-logical-css 2.1       MIT      https://github.com/yuschick/stylelint-plugin-logical-css
+stylelint-plugin-defensive-css 2.10    MIT      https://github.com/yuschick/stylelint-plugin-defensive-css
+stylelint-high-performance-animation 2.1  MIT   https://github.com/kristerkari/stylelint-high-performance-animation
+stylelint-declaration-block-no-ignored-properties 3.1  MIT
+                                                https://github.com/kristerkari/stylelint-declaration-block-no-ignored-properties
+stylelint-declaration-strict-value 1.13  MIT    https://github.com/AndyOGo/stylelint-declaration-strict-value
+stylelint-no-unsupported-browser-features 8.1  MIT
+                                                https://github.com/RJWadley/stylelint-no-unsupported-browser-features
+doiuse 6.0                             MIT      https://github.com/anandthakker/doiuse
+  The feature detectors behind plugin/no-unsupported-browser-features.
+@csstools/stylelint-formatter-github 2.0  MIT-0  https://github.com/csstools/stylelint-formatter-github
+  The annotation format of `--formatter github`.
+
+Generated reference data (scripts/gen-*.mjs; run again to refresh)
+-----------------------------------------------------------------
+caniuse-lite 1.0.30001829              CC-BY-4.0  https://github.com/browserslist/caniuse-lite
+  Browser support tables (crates/gale_linter/src/data/caniuse_generated.rs).
+  Data from Can I Use (https://caniuse.com), licensed CC-BY-4.0.
+known-css-properties 0.37, css-tree 3.2, mdn-data 2.27 (CC0-1.0),
+html-tags 5.1, svg-tags 1.0, mathml-tag-names 4.0
+  Property, pseudo-class, pseudo-element and element-name lists
+  (crates/gale_linter/src/data/reference_generated.rs).
