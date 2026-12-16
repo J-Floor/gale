@@ -74,13 +74,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          asset=$(python3 -c 'import json; print(json.load(open("dist/pin-row-${{ matrix.platform }}.json"))["asset"])')
+          PY=$(command -v python3 || command -v python)
+          asset=$("$PY" -c 'import json; print(json.load(open("dist/pin-row-${{ matrix.platform }}.json"))["asset"])')
           "dist/$asset" --version
           set +e
           "dist/$asset" --lsp
           rc=$?
           set -e
           test "$rc" -eq 64
+
+      - name: Verify cross-compiled binary architecture
+        if: ${{ matrix.cross }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          file dist/gale-darwin-arm64 | grep -q 'arm64'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -133,6 +141,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           gh release create "$TAG" dist/* \
+            --verify-tag \
             --repo "$GITHUB_REPOSITORY" \
             --title "$TAG" \
             --notes "Lean Gale CLI binaries (without LSP/tokio) built from \`$SHA\` by scripts/build-dist.sh. Pin each platform's row from pin-rows.json."
