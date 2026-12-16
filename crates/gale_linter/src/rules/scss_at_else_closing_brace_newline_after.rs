@@ -1,8 +1,7 @@
-use gale_css_parser::Syntax;
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::{Diagnostic, Span};
+use gale_diagnostics::Diagnostic;
 
-use crate::braces::{ChainHead, ChainReading, scss_chain_closes};
+use crate::conditional_braces;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
@@ -45,28 +44,20 @@ impl ScssAtElseClosingBraceNewlineAfterCheck {
 }
 
 impl Check for ScssAtElseClosingBraceNewlineAfterCheck {
-  /// Scans the SCSS source for `@else` chains and flags a closing brace whose
-  /// following newline does not match the option.
-  fn check(&self, _tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    if !matches!(ctx.syntax, Syntax::Scss | Syntax::Sass) {
-      return vec![];
-    }
-
+  /// Flags a `@else` statement whose closing brace is followed by the wrong
+  /// kind of whitespace, one character after the statement as stylelint-scss
+  /// reports it.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     if self.option != "always-last-in-chain" {
       return vec![];
     }
-
-    scss_chain_closes(ctx.source, ChainReading::ElseRules, &[ChainHead::Else])
-      .into_iter()
-      .filter(|c| !c.line_ends_after)
-      .map(|c| {
-        Diagnostic::new(
-          NAME,
-          "Expected newline after closing brace of @else".to_string(),
-        )
-        .span(Span::new(c.close, 1))
-      })
-      .collect()
+    conditional_braces::newline_after(
+      tree,
+      "else",
+      NAME,
+      "Expected newline after \"}\" of @else statement",
+      "Unexpected newline after \"}\" of @else statement",
+    )
   }
 }
 

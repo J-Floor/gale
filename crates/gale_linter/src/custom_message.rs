@@ -11,31 +11,147 @@
 //! `Expected "${name}" to be kebab-case`; here `${name}` stands for the first
 //! message argument.
 
-use gale_diagnostics::Diagnostic;
+use std::sync::Arc;
 
+use gale_diagnostics::Diagnostic;
+use serde_json::Value;
+
+use crate::pattern::{self, Regex};
 use crate::stylelint_version::appends_rule_name_to_custom_messages;
 
 /// The placeholder the config loader writes for a message function's
 /// parameter.
 const PARAMETER: &str = "${name}";
 
+/// A rule's custom `message`: a text, or the cases a message function
+/// chooses between, which a JSON config cannot hold as a function.
+///
+/// A text fills in `%s` / `%d` from the message arguments in order, and
+/// `${name}` (the first argument) and `${0}`, `${1}`, ... (argument by
+/// position).  The case form is
+/// `{ "cases": [{ "when": ["/regex/", null], "text": "..." }], "default": "..." }`:
+/// the first case whose `when` patterns all match their argument (a `null`
+/// matches anything) supplies the text, and `default` is used when none does.
+#[derive(Debug, Clone)]
+pub enum Message {
+  Text(String),
+  Cases {
+    cases: Vec<Case>,
+    default: String,
+  },
+}
+
+/// One case of a [`Message::Cases`].
+#[derive(Debug, Clone)]
+pub struct Case {
+  /// One test per message argument, `None` for an argument that is not tested.
+  when: Vec<Option<Arc<Regex>>>,
+  text: String,
+}
+
+impl Message {
+  /// The message a config wrote as `value`, or why it is not one.
+  pub fn from_value(value: &Value) -> Result<Self, String> {
+    if let Some(text) = value.as_str() {
+      return Ok(Self::Text(text.to_string()));
+    }
+    let object = value
+      .as_object()
+      .ok_or_else(|| "a message is a string or an object with `cases` and `default`".to_string())?;
+    if let Some(unknown) = object.keys().find(|key| *key != "cases" && *key != "default") {
+      return Err(format!("unknown key \"{unknown}\" in a message"));
+    }
+    let default = object
+      .get("default")
+      .and_then(Value::as_str)
+      .ok_or_else(|| "a message with cases needs a string `default`".to_string())?
+      .to_string();
+    let entries = object
+      .get("cases")
+      .and_then(Value::as_array)
+      .ok_or_else(|| "a message with cases needs a `cases` array".to_string())?;
+    let cases = entries
+      .iter()
+      .map(Case::from_value)
+      .collect::<Result<Vec<_>, _>>()?;
+    Ok(Self::Cases { cases, default })
+  }
+
+  /// The text for a problem with `args`, before the arguments are filled in.
+  fn text(&self, args: &[String]) -> &str {
+    match self {
+      Self::Text(text) => text,
+      Self::Cases { cases, default } => cases
+        .iter()
+        .find(|case| case.matches(args))
+        .map_or(default.as_str(), |case| case.text.as_str()),
+    }
+  }
+}
+
+impl Case {
+  fn from_value(value: &Value) -> Result<Self, String> {
+    let object = value
+      .as_object()
+      .ok_or_else(|| "a case is an object with `when` and `text`".to_string())?;
+    if let Some(unknown) = object.keys().find(|key| *key != "when" && *key != "text") {
+      return Err(format!("unknown key \"{unknown}\" in a message case"));
+    }
+    let text = object
+      .get("text")
+      .and_then(Value::as_str)
+      .ok_or_else(|| "a case needs a string `text`".to_string())?
+      .to_string();
+    let when = object
+      .get("when")
+      .and_then(Value::as_array)
+      .ok_or_else(|| "a case needs a `when` array".to_string())?
+      .iter()
+      .map(|test| match test {
+        Value::Null => Ok(None),
+        Value::String(source) => {
+          if pattern::split_literal(source).is_none() {
+            return Err(format!("\"{source}\" is not a /regex/ literal"));
+          }
+          pattern::compile(source).map(Some)
+        }
+        _ => Err("a `when` entry is a /regex/ literal or null".to_string()),
+      })
+      .collect::<Result<Vec<_>, _>>()?;
+    Ok(Self { when, text })
+  }
+
+  fn matches(&self, args: &[String]) -> bool {
+    self.when.iter().enumerate().all(|(index, test)| match test {
+      None => true,
+      Some(regex) => args
+        .get(index)
+        .is_some_and(|arg| pattern::is_match(regex, arg)),
+    })
+  }
+}
+
 /// Replace `diag`'s message with the custom `message`, filled in from its
 /// message arguments.
-pub fn apply(diag: &mut Diagnostic, message: &str) {
-  diag.message = render(message, &diag.message_args);
+pub fn apply(diag: &mut Diagnostic, message: &Message) {
+  diag.message = render(message.text(&diag.message_args), &diag.message_args);
   diag.bare_message = !appends_rule_name_to_custom_messages();
 }
 
 /// `message` filled in from `args`: a function message has its `${name}`
-/// replaced by the first argument; a string message has each `%s` or `%d`
-/// replaced by the next argument, as Stylelint's `printfLike` does.  Without
-/// arguments the message is left as written.
+/// replaced by the first argument and `${N}` by the Nth; a string message has
+/// each `%s` or `%d` replaced by the next argument, as Stylelint's
+/// `printfLike` does.  Without arguments the message is left as written.
 pub fn render(message: &str, args: &[String]) -> String {
   let Some(first) = args.first() else {
     return message.to_string();
   };
-  if message.contains(PARAMETER) {
-    return message.replace(PARAMETER, first);
+  if message.contains(PARAMETER) || message.contains("${0}") || message.contains("${1}") {
+    let mut out = message.replace(PARAMETER, first);
+    for (index, arg) in args.iter().enumerate() {
+      out = out.replace(&format!("${{{index}}}"), arg);
+    }
+    return out;
   }
   let mut out = message.to_string();
   for arg in args {

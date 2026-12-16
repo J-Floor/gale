@@ -1,8 +1,10 @@
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_css_parser::selector::postcss::{self, Kind};
+use gale_diagnostics::{Diagnostic, Span};
 
-use crate::chars::is_alnum_or_hyphen;
+use crate::autoprefixable;
 use crate::data::is_known_pseudo_element;
+use crate::standard_syntax::is_standard_syntax_selector;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
@@ -37,55 +39,38 @@ impl SelectorPseudoElementNoUnknownCheck {
 }
 
 impl Check for SelectorPseudoElementNoUnknownCheck {
-  /// Flags pseudo-elements that are not standard. Vendor-prefixed names,
-  /// and names the `ignorePseudoElements` option lists, are skipped.
-  /// Rules that are not standard syntax are skipped, as in Stylelint.
+  /// Flags pseudo-elements that are not standard, at the pseudo-element as
+  /// written.  Vendor-prefixed names, and names the `ignorePseudoElements`
+  /// option lists, are skipped, and so are rules that are not standard
+  /// syntax.
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     for rule in tree.walk_rules().filter(|rule| rule.is_standard_syntax()) {
-      for name in extract_pseudo_elements(rule.selector()) {
-        if name.starts_with('-') || self.ignored.matches(&name) {
-          continue;
+      let Some(selectors) = postcss::parse(&rule.raw_selector(), rule.selector_start()) else {
+        continue;
+      };
+      postcss::walk(&selectors, &mut |visit| {
+        let node = visit.node;
+        let value = node.value.as_str();
+        if node.kind != Kind::Pseudo || !value.starts_with("::") || !is_standard_syntax_selector(value) {
+          return;
         }
-        if !is_known_pseudo_element(&name) {
-          diags.push(
-            Diagnostic::new(
-              NAME,
-              format!("Unexpected unknown pseudo-element selector \"::{name}\""),
-            )
-            .span(rule.span()),
-          );
+        let name = &value[2..];
+        if self.ignored.matches(name)
+          || autoprefixable::vendor_prefix_len(name) > 0
+          || is_known_pseudo_element(name)
+        {
+          return;
         }
-      }
+        diags.push(
+          Diagnostic::new(NAME, format!("Unknown pseudo-element selector \"{value}\""))
+            .message_args([value])
+            .span(Span::new(node.start, value.len())),
+        );
+      });
     }
     diags
   }
-}
-
-/// Extract pseudo-element names from a selector string (::name patterns).
-fn extract_pseudo_elements(selector: &str) -> Vec<String> {
-  let mut elements = Vec::new();
-  let chars: Vec<char> = selector.chars().collect();
-  let len = chars.len();
-  let mut i = 0;
-
-  while i < len {
-    if i + 1 < len && chars[i] == ':' && chars[i + 1] == ':' {
-      i += 2; // skip ::
-      let start = i;
-      while i < len && is_alnum_or_hyphen(chars[i]) {
-        i += 1;
-      }
-      if i > start {
-        let name: String = chars[start..i].iter().collect();
-        elements.push(name);
-      }
-    } else {
-      i += 1;
-    }
-  }
-
-  elements
 }
 
 #[cfg(test)]

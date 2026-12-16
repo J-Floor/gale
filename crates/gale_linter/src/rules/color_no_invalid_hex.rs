@@ -43,7 +43,7 @@ impl Check for ColorNoInvalidHexCheck {
       for (offset, hex) in hex_candidates(&value) {
         if !is_valid_hex(hex) {
           diags.push(
-            Diagnostic::new(NAME, format!("Unexpected invalid hex color \"{hex}\""))
+            Diagnostic::new(NAME, format!("Invalid hex color \"{hex}\""))
               .span(Span::new(decl.value_start() + offset, hex.len())),
           );
         }

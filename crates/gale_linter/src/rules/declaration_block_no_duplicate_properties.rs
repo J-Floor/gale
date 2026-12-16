@@ -231,7 +231,7 @@ impl Checker<'_, '_> {
       .map(|range| Edit::new(Span::from_range(range.start, range.end), String::new()))
       .collect();
     self.diags.push(
-      Diagnostic::new(NAME, format!("Unexpected duplicate \"{}\"", n.name))
+      Diagnostic::new(NAME, format!("Duplicate property \"{}\"", n.name))
         .span(Span::new(n.start, n.name.len().min(n.end - n.start)))
         .fix(Fix::new("Remove the duplicate declaration", edits)),
     );

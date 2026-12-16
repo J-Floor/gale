@@ -55,7 +55,7 @@ impl Check for AtRuleNoDeprecatedCheck {
       }
       let mut diag = Diagnostic::new(
         NAME,
-        format!("Unexpected deprecated at-rule \"@{}\"", at.name()),
+        format!("Deprecated at-rule \"@{}\"", at.name()),
       )
       .span(Span::new(at.start, at.name().len() + 1));
       if lower == "nest" && at.has_block() {

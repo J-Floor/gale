@@ -1,4 +1,6 @@
 use gale_css_parser::postcss_tree::PostcssTree;
+use gale_css_parser::selector::postcss::{self, Kind};
+use gale_diagnostics::Span;
 use gale_diagnostics::Diagnostic;
 
 use crate::lint_env::LintEnv;
@@ -45,94 +47,39 @@ impl SelectorIdPatternCheck {
 }
 
 impl Check for SelectorIdPatternCheck {
-  /// Flags ID selector names that do not match the configured regex, defaulting
-  /// to kebab-case.
+  /// Flags ID selectors whose name does not match the configured regex,
+  /// defaulting to kebab-case, at the ID as written.
   ///
   /// Rules that are not standard syntax (interpolation, placeholders, Less
   /// mixins) are skipped, as Stylelint skips them.
-  fn check(&self, tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let pattern_str = self.pattern.source.as_str();
-
     let mut diags = Vec::new();
     for rule in tree.walk_rules().filter(|rule| rule.is_standard_syntax()) {
-      for id in extract_id_selectors(rule.selector()) {
-        // Skip IDs containing SCSS interpolation #{...}
-        if matches!(
-          ctx.syntax,
-          gale_css_parser::Syntax::Scss | gale_css_parser::Syntax::Sass
-        ) && id.contains("#{")
-        {
-          continue;
-        }
-        if !self.pattern.is_match(&id) {
-          diags.push(
-            Diagnostic::new(
-              NAME,
-              format!("Expected ID selector \"#{id}\" to match pattern \"{pattern_str}\""),
-            )
-            .span(rule.span())
-            .message_args([format!("#{id}"), pattern_str.to_string()]),
-          );
-        }
+      if !rule.selector().contains('#') {
+        continue;
       }
+      let Some(selectors) = postcss::parse(&rule.raw_selector(), rule.selector_start()) else {
+        continue;
+      };
+      postcss::walk(&selectors, &mut |visit| {
+        let node = visit.node;
+        if node.kind != Kind::Id || self.pattern.is_match(&node.value) {
+          return;
+        }
+        let selector = format!("#{}", node.value);
+        diags.push(
+          Diagnostic::new(
+            NAME,
+            format!("Expected \"{selector}\" to match pattern \"{pattern_str}\""),
+          )
+          .message_args([selector.as_str(), pattern_str])
+          .span(Span::new(node.start, selector.len())),
+        );
+      });
     }
     diags
   }
-}
-
-/// Extract ID names from a selector string.
-/// Finds `#name` patterns that are valid CSS ID selectors — skipping `#`
-/// followed by only hex digits (which would be ambiguous with hex colors,
-/// though in selectors this is less common).
-fn extract_id_selectors(selector: &str) -> Vec<String> {
-  let mut ids = Vec::new();
-  let chars: Vec<char> = selector.chars().collect();
-  let len = chars.len();
-  let mut i = 0;
-
-  while i < len {
-    if chars[i] == '#' {
-      // Skip SCSS interpolation #{...}
-      if i + 1 < len && chars[i + 1] == '{' {
-        i += 2;
-        let mut depth = 1;
-        while i < len && depth > 0 {
-          if chars[i] == '{' {
-            depth += 1;
-          } else if chars[i] == '}' {
-            depth -= 1;
-          }
-          i += 1;
-        }
-        continue;
-      }
-
-      i += 1;
-      let start = i;
-      // CSS ident chars: alphanum, hyphen, underscore, non-ASCII
-      while i < len
-        && (chars[i].is_ascii_alphanumeric()
-          || chars[i] == '-'
-          || chars[i] == '_'
-          || !chars[i].is_ascii())
-      {
-        i += 1;
-      }
-      if i > start {
-        let name: String = chars[start..i].iter().collect();
-        // Skip if name looks purely like a hex color (all hex digits, 3/4/6/8 chars)
-        let is_hex = name.chars().all(|c| c.is_ascii_hexdigit());
-        let hex_len = name.len();
-        if !(is_hex && (hex_len == 3 || hex_len == 4 || hex_len == 6 || hex_len == 8)) {
-          ids.push(name);
-        }
-      }
-    } else {
-      i += 1;
-    }
-  }
-
-  ids
 }
 
 #[cfg(test)]

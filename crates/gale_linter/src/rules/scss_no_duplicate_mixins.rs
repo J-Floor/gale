@@ -1,6 +1,5 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
-use gale_css_parser::Syntax;
 use gale_css_parser::postcss_tree::PostcssTree;
 use gale_diagnostics::Diagnostic;
 
@@ -34,41 +33,49 @@ impl ScssNoDuplicateMixinsCheck {
 }
 
 impl Check for ScssNoDuplicateMixinsCheck {
-  /// Flags a `@mixin` name declared more than once.  The name is everything
-  /// before the first `(` or space.
-  ///
-  /// Mixins inside style rules are left out, as they always were: they are
-  /// scoped to the rule, and stylelint-scss, which does look at them, only
-  /// compares those that share a parent with the first one.
-  fn check(&self, tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    if !matches!(ctx.syntax, Syntax::Scss | Syntax::Sass) {
-      return vec![];
-    }
-    let mut seen: HashSet<&str> = HashSet::new();
+  /// Flags a `@mixin` name declared more than once, at the name.  As in
+  /// stylelint-scss, two declarations in different non-root scopes are
+  /// no duplicates, and a reported name is forgotten, so the next
+  /// declaration is compared with the one just reported.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
+    let mut seen: HashMap<String, Option<usize>> = HashMap::new();
     let mut diagnostics = Vec::new();
     for at in tree.walk_at_rules() {
-      if at.name() != "mixin" || at.ancestors().any(|node| node.as_rule().is_some()) {
+      if at.name() != "mixin" {
         continue;
       }
-      let mixin_name = at
-        .params()
-        .trim()
-        .split(|c: char| c == '(' || c.is_whitespace())
-        .next()
-        .unwrap_or("")
-        .trim();
-      if mixin_name.is_empty() || seen.insert(mixin_name) {
-        continue;
+      let node = at.node();
+      let parent = node.parent().map(|parent| parent.id());
+      let mixin_name = base_name(at.params());
+      if let Some(&first_parent) = seen.get(&mixin_name) {
+        let in_different_scopes = first_parent != parent && first_parent.is_some() && parent.is_some();
+        if in_different_scopes {
+          continue;
+        }
+        diagnostics.push(
+          Diagnostic::new(NAME, format!("Unexpected duplicate mixin {mixin_name}"))
+            .span(at.word_span(&mixin_name)),
+        );
+        seen.remove(&mixin_name);
       }
-      // Point to the mixin name, not the `@mixin` keyword.
-      // Stylelint message has no quotes around the name.
-      diagnostics.push(
-        Diagnostic::new(NAME, format!("Unexpected duplicate mixin {mixin_name}"))
-          .span(at.word_span(mixin_name)),
-      );
+      seen.insert(mixin_name, parent);
     }
     diagnostics
   }
+}
+
+/// stylelint-scss's `atRuleBaseName`: the params without the first
+/// parenthesised group, trimmed.
+fn base_name(params: &str) -> String {
+  match params.find('(') {
+    Some(open) => match params[open..].find(')') {
+      Some(close) => format!("{}{}", &params[..open], &params[open + close + 1..]),
+      None => params.to_string(),
+    },
+    None => params.to_string(),
+  }
+  .trim()
+  .to_string()
 }
 
 #[cfg(test)]

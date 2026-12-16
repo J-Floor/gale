@@ -27,6 +27,63 @@ impl LoadedConfig {
   }
 }
 
+/// The top-level settings an `extends` chain passes on, beyond its rules and
+/// overrides.  As in Stylelint, a config's own value wins over an extended
+/// one, and a later extended config wins over an earlier one.
+#[derive(Debug, Default)]
+pub(crate) struct Inherited {
+  pub ignore_files: Vec<String>,
+  pub plugins: Vec<String>,
+  pub custom_syntax: Option<serde_json::Value>,
+  pub default_severity: Option<String>,
+  pub report_needless_disables: Option<serde_json::Value>,
+  pub report_invalid_scope_disables: Option<serde_json::Value>,
+  pub report_descriptionless_disables: Option<serde_json::Value>,
+  pub report_unscoped_disables: Option<serde_json::Value>,
+}
+
+impl Inherited {
+  /// `later`'s settings on top of these.
+  fn then(&mut self, later: Inherited) {
+    self.ignore_files.extend(later.ignore_files);
+    self.plugins.extend(later.plugins);
+    self.custom_syntax = later.custom_syntax.or(self.custom_syntax.take());
+    self.default_severity = later.default_severity.or(self.default_severity.take());
+    self.report_needless_disables = later
+      .report_needless_disables
+      .or(self.report_needless_disables.take());
+    self.report_invalid_scope_disables = later
+      .report_invalid_scope_disables
+      .or(self.report_invalid_scope_disables.take());
+    self.report_descriptionless_disables = later
+      .report_descriptionless_disables
+      .or(self.report_descriptionless_disables.take());
+    self.report_unscoped_disables = later
+      .report_unscoped_disables
+      .or(self.report_unscoped_disables.take());
+  }
+
+  /// The settings `config` itself writes.
+  fn of(config: &ConfigFile) -> Self {
+    let mut ignore_files = config.ignore_patterns.clone().unwrap_or_default();
+    ignore_files.extend(config.ignore_files.clone().unwrap_or_default());
+    Self {
+      ignore_files,
+      plugins: config
+        .plugins
+        .as_ref()
+        .map(crate::plugins::extract_plugin_names)
+        .unwrap_or_default(),
+      custom_syntax: config.custom_syntax.clone(),
+      default_severity: config.default_severity.clone(),
+      report_needless_disables: config.report_needless_disables.clone(),
+      report_invalid_scope_disables: config.report_invalid_scope_disables.clone(),
+      report_descriptionless_disables: config.report_descriptionless_disables.clone(),
+      report_unscoped_disables: config.report_unscoped_disables.clone(),
+    }
+  }
+}
+
 /// An inherited override resolves imports relative to the config declaring it.
 pub(crate) struct ExtendedOverride {
   pub entry: ConfigOverride,
@@ -125,7 +182,7 @@ static WARNED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(Ha
 fn warn_once(message: String) {
   let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
   if warned.insert(message.clone()) {
-    eprintln!("{message}");
+    crate::strict::warn(message);
   }
 }
 
@@ -151,9 +208,10 @@ pub(crate) fn collect_rules_from_extends(
   extends: &[String],
   base_dir: &Path,
   active: &mut HashSet<PathBuf>,
-) -> (HashMap<String, RuleConfig>, Vec<ExtendedOverride>) {
+) -> (HashMap<String, RuleConfig>, Vec<ExtendedOverride>, Inherited) {
   let mut rules = HashMap::new();
   let mut overrides = Vec::new();
+  let mut inherited = Inherited::default();
 
   for preset_name in extends {
     if preset_name == UNEVALUATED_EXTENDS {
@@ -192,11 +250,13 @@ pub(crate) fn collect_rules_from_extends(
 
         // Recursively resolve this config's extends first
         if let Some(ref sub_extends) = config.extends {
-          let (sub_rules, sub_overrides) =
+          let (sub_rules, sub_overrides, sub_inherited) =
             collect_rules_from_extends(sub_extends, &sub_base, active);
           rules.extend(sub_rules);
           overrides.extend(sub_overrides);
+          inherited.then(sub_inherited);
         }
+        inherited.then(Inherited::of(&config));
         // Then apply this config's own rules (later configs win).
         // Off rules are kept in the map (not removed) so that they
         // propagate upward through recursive extends and override
@@ -254,7 +314,7 @@ pub(crate) fn collect_rules_from_extends(
     }
   }
 
-  (rules, overrides)
+  (rules, overrides, inherited)
 }
 
 #[cfg(test)]
@@ -350,7 +410,7 @@ mod tests {
       "node_modules/shared/configs/base.json",
       r#"{"rules":{"block-no-empty":true}}"#,
     );
-    let (rules, overrides) = collect_rules_from_extends(
+    let (rules, overrides, _) = collect_rules_from_extends(
       &["shared".into()],
       &dir.path().join("project"),
       &mut HashSet::new(),

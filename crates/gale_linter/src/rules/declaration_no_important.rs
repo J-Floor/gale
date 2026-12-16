@@ -1,4 +1,4 @@
-use gale_css_parser::postcss_tree::PostcssTree;
+use gale_css_parser::postcss_tree::{DeclRef, PostcssTree};
 use gale_diagnostics::{Diagnostic, Edit, Fix, Span};
 
 use crate::lint_env::LintEnv;
@@ -33,29 +33,23 @@ impl DeclarationNoImportantCheck {
 }
 
 impl Check for DeclarationNoImportantCheck {
-  /// Flags `!important` declarations in style rules, locating the token in
-  /// the source so the fix removes it along with the whitespace in front
-  /// of it.
+  /// Flags every `!important` declaration, at the `!important` token
+  /// (`! important` included) as Stylelint's `getImportantPosition` finds
+  /// it; the fix removes the token along with the whitespace in front of it.
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     tree
       .walk_decls()
-      .filter(|decl| decl.important() && decl.parent_is_rule())
+      .filter(|decl| decl.important())
       .map(|decl| {
-        let message = format!("Unexpected !important in declaration \"{}\"", decl.prop());
-        let decl_start = decl.span().offset;
-        let slice = decl.source_text();
-        // Point the diagnostic at the `!important` text when it is written
-        // that way, so that `disable-line` comments on its line (which may
-        // differ from the declaration's first line) suppress it.
-        let Some(pos) = find_important(slice) else {
+        let message = "Disallowed !important".to_string();
+        let Some(span) = important_span(decl) else {
           return Diagnostic::new(NAME, message).span(decl.span());
         };
-        let imp_len = slice[pos..]
-          .find(';')
-          .unwrap_or(slice.len() - pos)
-          .min("!important".len());
+        let source = decl.source_text();
+        let decl_start = decl.span().offset;
+        let pos = span.offset - decl_start;
         // Remove the whitespace before the `!` too.
-        let leading_ws = slice[..pos]
+        let leading_ws = source[..pos]
           .bytes()
           .rev()
           .take_while(|b| *b == b' ' || *b == b'\t')
@@ -63,22 +57,38 @@ impl Check for DeclarationNoImportantCheck {
         let fix = Fix::new(
           "Remove !important",
           vec![Edit::new(
-            Span::new(decl_start + pos - leading_ws, imp_len + leading_ws),
+            Span::new(span.offset - leading_ws, span.length + leading_ws),
             "",
           )],
         );
-        Diagnostic::new(NAME, message)
-          .span(Span::new(decl_start + pos, "!important".len()))
-          .fix(fix)
+        Diagnostic::new(NAME, message).span(span).fix(fix)
       })
       .collect()
   }
 }
 
-/// Find the byte offset of `!important` (case-insensitive) in a string slice.
-fn find_important(s: &str) -> Option<usize> {
-  let lower = s.to_ascii_lowercase();
-  lower.find("!important")
+/// Where `decl` writes its `!important`: the first `!\s*important` that is
+/// not followed by a word character, as Stylelint's `getImportantPosition`
+/// finds it in the declaration's source.
+pub(crate) fn important_span(decl: DeclRef) -> Option<Span> {
+  let source = decl.source_text();
+  let bytes = source.as_bytes();
+  for (start, _) in source.match_indices('!') {
+    let mut at = start + 1;
+    while source[at..].starts_with(|c: char| c.is_whitespace()) {
+      at += source[at..].chars().next().map_or(1, char::len_utf8);
+    }
+    let end = at + "important".len();
+    let word = source.get(at..end)?;
+    if word.eq_ignore_ascii_case("important")
+      && bytes
+        .get(end)
+        .is_none_or(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))
+    {
+      return Some(Span::new(decl.span().offset + start, end - start));
+    }
+  }
+  None
 }
 
 #[cfg(test)]

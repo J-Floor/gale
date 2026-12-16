@@ -60,20 +60,25 @@ impl<R: AtNamePattern> Check for AtNamePatternCheck<R> {
       if at.name() != R::AT_RULE {
         continue;
       }
-      // The name is the first word in params (before `(` or whitespace)
-      let first_token = at.params().split_whitespace().next().unwrap_or("");
-      let name = first_token.split('(').next().unwrap_or("");
+      // The name is the params without the argument list, which
+      // stylelint-scss strips as `/(\s*)\([\s\S]*\)/g`.
+      let params = at.params();
+      let name = match (params.find('('), params.rfind(')')) {
+        (Some(open), Some(close)) if open < close => {
+          format!("{}{}", params[..open].trim_end(), &params[close + 1..])
+        }
+        _ => params.to_string(),
+      };
+      let name = name.as_str();
       if name.is_empty() || self.pattern.is_match(name) {
         continue;
       }
       diags.push(
         Diagnostic::new(
           R::NAME,
-          format!(
-            "Expected @{} name \"{name}\" to match pattern \"{pattern_str}\"",
-            R::AT_RULE
-          ),
+          format!("Expected \"{name}\" to match pattern \"{pattern_str}\""),
         )
+        .message_args([name, pattern_str])
         .span(at.word_span(name)),
       );
     }

@@ -15,7 +15,7 @@ use gale_linter::{DisableOptions, LintEnv};
 
 use crate::args::Cli;
 use crate::cache::{CacheStrategy, resolve_cache_path};
-use crate::exit::{EXIT_FATAL, EXIT_INVALID_CONFIG, Exit};
+use crate::exit::{EXIT_FATAL, EXIT_INVALID_CONFIG, EXIT_INVALID_USAGE, Exit};
 use crate::report::choose_formatter;
 
 /// Load the root config: the `--config` file, else the closest config to
@@ -39,10 +39,40 @@ pub(crate) fn load_root_config(cli: &Cli) -> Result<RootConfig, Exit> {
   })
 }
 
+/// Pin the Stylelint version the run follows (`--stylelint-version`).
+pub(crate) fn pin_stylelint_version(version: &str) -> Result<(), Exit> {
+  let parsed = gale_linter::stylelint_version::parse_version(version)
+    .filter(|_| version.split('.').count() == 3)
+    .ok_or_else(|| {
+      Exit::new(
+        EXIT_INVALID_USAGE,
+        format!("Error: --stylelint-version takes MAJOR.MINOR.PATCH, not \"{version}\""),
+      )
+    })?;
+  gale_linter::stylelint_version::pin(parsed);
+  Ok(())
+}
+
+/// Under `--strict-config`, stop the run when anything the config asks for
+/// was left out (each such thing has been said on stderr already).
+pub(crate) fn fail_if_strict() -> Result<(), Exit> {
+  let failures = gale_config::strict_failures();
+  if failures.is_empty() {
+    return Ok(());
+  }
+  Err(Exit::new(
+    EXIT_INVALID_CONFIG,
+    format!(
+      "Error: --strict-config: {} part(s) of the configuration were left out (see above)",
+      failures.len()
+    ),
+  ))
+}
+
 /// Warn about the plugins the root config loads that gale does not know.
 pub(crate) fn warn_unsupported_plugins(root: &RootConfig) {
   for warning in unsupported_plugin_warnings(&root.config) {
-    eprintln!("warning: {warning}");
+    gale_config::warn(format!("warning: {warning}"));
   }
 }
 
@@ -156,7 +186,7 @@ pub(crate) fn run_settings(cli: &Cli) -> RunSettings {
 /// all are reported in each file as `Unknown rule`, as Stylelint does.
 pub(crate) fn warn_skipped_rules(resolver: &RuleSetResolver) {
   for warning in SkippedRuleWarnings::default().new_warnings(resolver) {
-    eprintln!("warning: {warning}");
+    gale_config::warn(format!("warning: {warning}"));
   }
 }
 
@@ -204,7 +234,7 @@ pub(crate) fn print_config(root: &RootConfig, file: &Path) -> Result<()> {
 }
 
 /// Config file names that, if present, prevent `--init` from creating a new one.
-const EXISTING_CONFIG_FILES: &[&str] = &["gale.json", "gale.toml", ".stylelintrc.json"];
+const EXISTING_CONFIG_FILES: &[&str] = &["gale.json", "gale.toml", "gale.yaml", "gale.yml", ".stylelintrc.json"];
 
 /// Writes a `gale.json` extending the recommended preset, refusing to
 /// overwrite an existing config.

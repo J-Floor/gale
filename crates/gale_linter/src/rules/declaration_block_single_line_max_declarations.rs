@@ -1,5 +1,5 @@
-use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_css_parser::postcss_tree::{PostcssTree, RuleRef};
+use gale_diagnostics::{Diagnostic, Span};
 
 use crate::js_number::to_js_string;
 use crate::lint_env::LintEnv;
@@ -42,6 +42,16 @@ impl DeclarationBlockSingleLineMaxDeclarationsCheck {
 /// gives no number.
 const MAX_DECLARATIONS: f64 = 1.0;
 
+/// The block of `rule`, from its opening brace to its end, which is where
+/// Stylelint reports.
+fn block_span(rule: RuleRef) -> Span {
+  let span = rule.span();
+  match rule.node().block_open {
+    Some(open) => Span::from_range(open, span.end()),
+    None => span,
+  }
+}
+
 impl Check for DeclarationBlockSingleLineMaxDeclarationsCheck {
   /// Flags single-line rules holding more than the configured number of
   /// declarations. Rules written over several lines are skipped.
@@ -55,12 +65,9 @@ impl Check for DeclarationBlockSingleLineMaxDeclarationsCheck {
         (count as f64 > self.max).then(|| {
           Diagnostic::new(
             NAME,
-            format!(
-              "Expected no more than {} declaration(s) in a single-line block, found {count}",
-              to_js_string(self.max)
-            ),
+            format!("Too many declarations, maximum {}", to_js_string(self.max)),
           )
-          .span(rule.span())
+          .span(block_span(rule))
         })
       })
       .collect()

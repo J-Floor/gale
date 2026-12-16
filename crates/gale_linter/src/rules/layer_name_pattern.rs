@@ -67,7 +67,7 @@ impl Check for LayerNamePatternCheck {
         diags.push(
           Diagnostic::new(
             NAME,
-            format!("Expected layer name segment \"{segment}\" to match pattern \"{pattern_str}\""),
+            format!("Expected \"{segment}\" to match pattern \"{pattern_str}\""),
           )
           .span(Span::new(base + offset, segment.len()))
           .message_args([segment, pattern_str]),

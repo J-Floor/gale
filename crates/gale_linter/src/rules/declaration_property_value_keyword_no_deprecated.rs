@@ -230,7 +230,7 @@ impl Check for DeclarationPropertyValueKeywordNoDeprecatedCheck {
               Diagnostic::new(
                 NAME,
                 format!(
-                  "Unexpected deprecated keyword \"{}\" for property \"{}\"",
+                  "Deprecated keyword \"{}\" for property \"{}\"",
                   node.value,
                   decl.prop()
                 ),

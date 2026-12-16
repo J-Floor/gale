@@ -65,9 +65,9 @@ impl Check for PropertyNoVendorPrefixCheck {
       let span = Span::new(prop_start, prop.len());
       // Stylelint 15 and older word the message differently.
       let message = if crate::stylelint_version::stylelint_major_version() >= 16 {
-        format!("Unexpected vendor-prefixed property \"{prop}\"")
+        format!("Vendor-prefixed property \"{prop}\"")
       } else {
-        format!("Unexpected vendor-prefix \"{prop}\"")
+        format!("Vendor-prefixed property \"{prop}\"")
       };
       diags.push(Diagnostic::new(NAME, message).span(span).fix(Fix::new(
         format!("Remove vendor prefix from \"{prop}\""),

@@ -36,7 +36,7 @@ impl Check for NoEmptySourceCheck {
   /// Flags a file that parsed to nothing and holds only whitespace.
   fn check(&self, tree: &PostcssTree, context: &RuleContext) -> Vec<Diagnostic> {
     if tree.root_nodes().next().is_none() && context.source.trim().is_empty() {
-      vec![Diagnostic::new(NAME, "Unexpected empty source").span(Span::new(0, 0))]
+      vec![Diagnostic::new(NAME, "Empty source").span(Span::new(0, 0))]
     } else {
       vec![]
     }
@@ -54,7 +54,7 @@ mod tests {
     let rule = configured(&NoEmptySource, None);
     let diags = rule.check_source(&ctx_with_source("   \n  "));
     assert_eq!(diags.len(), 1);
-    assert_eq!(diags[0].message, "Unexpected empty source");
+    assert_eq!(diags[0].message, "Empty source");
   }
 
   #[test]

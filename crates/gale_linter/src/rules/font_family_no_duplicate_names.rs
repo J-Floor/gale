@@ -1,11 +1,13 @@
 use std::collections::HashSet;
 
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+
+use super::font_family_name_quotes::{find_font_family, is_font_family_keyword};
 
 const NAME: &str = "font-family-no-duplicate-names";
 
@@ -40,54 +42,45 @@ impl FontFamilyNoDuplicateNamesCheck {
 }
 
 impl Check for FontFamilyNoDuplicateNamesCheck {
-  /// Flags a family name listed twice in the same `font-family` or `font` value.
+  /// Flags a family name listed twice in the same `font-family` or `font`
+  /// value.  Keywords match ignoring case, other names exactly, and the
+  /// report covers the repeated family as written.
   fn check(&self, tree: &PostcssTree, _context: &RuleContext) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-
-    // The declarations of style rules.
     for decl in tree.walk_decls() {
-      if !decl.in_style_rule() {
+      let prop = decl.prop().to_ascii_lowercase();
+      if prop != "font" && prop != "font-family" {
         continue;
       }
-      let prop_lower = decl.prop().to_ascii_lowercase();
-      if prop_lower != "font-family" && prop_lower != "font" {
-        continue;
-      }
-
-      // For the `font` shorthand, the font-family portion comes after the
-      // last `/` (line-height separator) or after size values. A simple
-      // heuristic: split on commas, which only appear in the font-family
-      // part of the shorthand. If there are no commas, there's at most one
-      // family name so no duplicates are possible.
-      let families: Vec<&str> = decl.value().split(',').collect();
-      if families.len() <= 1 {
-        continue;
-      }
-
-      let mut seen = HashSet::new();
-      for family in &families {
-        let unquoted = family.trim().trim_matches(|c| c == '"' || c == '\'');
-        if self.ignore_font_family_names.matches(unquoted.trim()) {
+      let value = decl.value();
+      let mut keywords: HashSet<String> = HashSet::new();
+      let mut names: HashSet<String> = HashSet::new();
+      for family in find_font_family(value) {
+        let name = family.name.trim().to_string();
+        if self.ignore_font_family_names.matches(&name) {
           continue;
         }
-        let normalized = unquoted.to_ascii_lowercase();
-
-        if normalized.is_empty() {
+        let repeated = if family.quote.is_none() && is_font_family_keyword(&name.to_ascii_lowercase())
+        {
+          // Stylelint looks a keyword up in lower case but stores it as
+          // written, so `Serif, serif` is no repeat.
+          let repeated = keywords.contains(&name.to_ascii_lowercase());
+          keywords.insert(name.clone());
+          repeated
+        } else {
+          !names.insert(name.clone())
+        };
+        if !repeated {
           continue;
         }
-
-        if !seen.insert(normalized.clone()) {
-          diagnostics.push(
-            Diagnostic::new(
-              NAME,
-              format!("Unexpected duplicate font family name \"{}\"", normalized),
-            )
-            .span(decl.span()),
-          );
-        }
+        let start = decl.value_start() + family.source_index;
+        diagnostics.push(
+          Diagnostic::new(NAME, format!("Duplicate font-family name \"{name}\""))
+            .message_args([name.as_str()])
+            .span(Span::new(start, family.raw_name().len())),
+        );
       }
     }
-
     diagnostics
   }
 }
@@ -111,7 +104,7 @@ mod tests {
     assert_eq!(diags.len(), 1);
     assert_eq!(
       diags[0].message,
-      "Unexpected duplicate font family name \"arial\""
+      "Duplicate font-family name \"arial\""
     );
     // The whole declaration.
     assert_eq!(diags[0].span, Span::new(4, 37));

@@ -46,8 +46,7 @@ impl Check for BlockNoRedundantNestedStyleRulesCheck {
       .map(|rule| {
         Diagnostic::new(
           NAME,
-          "Unexpected redundant nested style rule with selector \"&\"; \
-                       declarations can be placed directly in the parent rule"
+          "Redundant nested style rule"
             .to_string(),
         )
         .span(rule.span())

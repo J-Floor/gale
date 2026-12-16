@@ -97,7 +97,7 @@ impl Check for ScssDoubleSlashCommentWhitespaceInsideCheck {
       let after_slashes = comment.start + 2;
       let message = match self.expectation {
         "always" if !starts_with_space => "Expected a space after //",
-        "never" if starts_with_space => "Unexpected whitespace after //",
+        "never" if starts_with_space => "Unexpected space after //",
         _ => continue,
       };
       diags.push(Diagnostic::new(NAME, message).span(Span::new(after_slashes, 1)));
@@ -130,7 +130,7 @@ mod tests {
   fn reports_space_never() {
     let d = lint(NAME, json!("never"), "// comment\n//comment", Syntax::Scss);
     assert_eq!(d.len(), 1);
-    assert_eq!(d[0].message, "Unexpected whitespace after //");
+    assert_eq!(d[0].message, "Unexpected space after //");
     assert_eq!(d[0].span.offset, 2);
   }
 

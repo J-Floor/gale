@@ -90,7 +90,7 @@ fn scan_source_for_string_newlines(source: &str, syntax: Syntax) -> Vec<Diagnost
         }
         if bytes[i] == b'\n' || bytes[i] == b'\r' {
           diagnostics.push(
-            Diagnostic::new(NAME, "Unexpected newline in string")
+            Diagnostic::new(NAME, "Newline in string")
               .span(Span::new(string_start, i - string_start)),
           );
           // Skip past the newline and break out of string
@@ -125,7 +125,7 @@ mod tests {
     let diags = check("a { content: \"hello\nworld\"; }");
     // Once, where it used to be reported twice.
     assert_eq!(diags.len(), 1);
-    assert_eq!(diags[0].message, "Unexpected newline in string");
+    assert_eq!(diags[0].message, "Newline in string");
     assert_eq!(diags[0].span, Span::new(13, 6));
   }
 

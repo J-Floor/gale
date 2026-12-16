@@ -80,7 +80,7 @@ impl Check for MediaFeatureNameNoVendorPrefixCheck {
           .map_or(at.params_start() + index, |i| at.start + i);
         let fixed = strip_first_prefix(feature);
         diags.push(
-          Diagnostic::new(NAME, "Unexpected vendor-prefix")
+          Diagnostic::new(NAME, "Vendor-prefixed media feature name")
             .span(Span::new(reported, feature.len()))
             .fix(Fix::new(
               format!("Change \"{feature}\" to \"{fixed}\""),

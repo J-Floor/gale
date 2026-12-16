@@ -72,14 +72,14 @@ pub(crate) fn lint_stdin(cli: &Cli, resolver: &mut RuleSetResolver) -> Result<Ve
         reason: SkipReason::CustomSyntax(name),
       }];
       if let Some(warning) = skipped_files_warning(&skipped) {
-        eprintln!("{warning}");
+        gale_config::warn(warning);
       }
       return Ok(Vec::new());
     }
   };
   let blocks = embedded::skipped_blocks(Path::new(file_path), &source);
   if let Some(warning) = embedded::skipped_blocks_warning(&blocks) {
-    eprintln!("{warning}");
+    gale_config::warn(warning);
   }
   // Stdin is linted whatever the config's top-level `ignoreFiles` says;
   // an override that ignores the file leaves it clean.
@@ -149,13 +149,14 @@ pub(crate) fn lint_files(
   let planned = plan(cli, files, &mut skipped, resolver, run_hash);
   warn_skipped_rules(resolver);
   if let Some(warning) = skipped_files_warning(&skipped) {
-    eprintln!("{warning}");
+    gale_config::warn(warning);
   }
   let paths = planned.par_iter().map(|plan| plan.path.as_path());
   if let Some(warning) = embedded::skipped_blocks_warning(&embedded::skipped_blocks_in(paths)) {
-    eprintln!("{warning}");
+    gale_config::warn(warning);
   }
 
+  crate::config::fail_if_strict()?;
   let linted = if settings.use_cache {
     lint_with_cache(planned, settings, cache)
   } else {

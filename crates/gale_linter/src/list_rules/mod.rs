@@ -297,7 +297,9 @@ impl<R: ListRule> Check for ListCheck<R> {
       .filter_map(|subject| {
         let entry = R::listed(list, &self.options, subject, tree);
         R::POLARITY.reports(entry.is_some()).then(|| {
-          Diagnostic::new(R::NAME, R::message(subject, entry)).span(R::span(list, subject, entry))
+          Diagnostic::new(R::NAME, R::message(subject, entry))
+            .message_args([subject.name.as_str()])
+            .span(R::span(list, subject, entry))
         })
       })
       .collect()
@@ -475,7 +477,11 @@ impl<R: KeyedListRule> Check for KeyedCheck<R> {
     found
       .iter()
       .filter(|subject| self.rejects(lists, subject))
-      .map(|subject| Diagnostic::new(R::NAME, R::message(subject)).span(subject.span))
+      .map(|subject| {
+        Diagnostic::new(R::NAME, R::message(subject))
+          .message_args([subject.key.as_str(), subject.name.as_str()])
+          .span(subject.span)
+      })
       .collect()
   }
 }

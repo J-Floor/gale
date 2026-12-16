@@ -1,7 +1,10 @@
 use gale_css_parser::postcss_tree::PostcssTree;
+use gale_css_parser::value_parser;
 use gale_diagnostics::{Diagnostic, Span};
 
+use crate::autoprefixable;
 use crate::lint_env::LintEnv;
+use crate::standard_syntax::is_standard_syntax_value;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
 
@@ -40,175 +43,120 @@ impl FunctionLinearGradientNoNonstandardDirectionCheck {
   }
 }
 
-/// Direction keywords that are non-standard when used without `to`
-/// in the **standard** (unprefixed) gradient syntax.
-const NON_STANDARD_DIRECTIONS: &[&str] = &[
-  "top",
-  "bottom",
-  "left",
-  "right",
-  "top left",
-  "top right",
-  "bottom left",
-  "bottom right",
-  "left top",
-  "left bottom",
-  "right top",
-  "right bottom",
-];
+/// Whether `name` (lower case) is `linear-gradient`, with or without a
+/// vendor prefix.
+fn is_linear_gradient_name(name: &str) -> bool {
+  let unprefixed = ["-webkit-", "-moz-", "-o-", "-ms-"]
+    .iter()
+    .find_map(|prefix| name.strip_prefix(prefix))
+    .unwrap_or(name);
+  unprefixed == "linear-gradient"
+}
 
-/// Unprefixed gradient function names that should use the standard syntax.
-const STANDARD_GRADIENT_FUNCTIONS: &[&str] = &["linear-gradient", "repeating-linear-gradient"];
+/// The side or corner keywords a direction is made of.
+fn direction_words(text: &str) -> Option<(&str, Option<&str>)> {
+  const SIDES: &[&str] = &["top", "left", "bottom", "right"];
+  let mut words = text.split(' ');
+  let first = words.next()?;
+  let second = words.next();
+  if words.next().is_some() {
+    return None;
+  }
+  let side = |word: &str| SIDES.iter().any(|side| word.eq_ignore_ascii_case(side));
+  (side(first) && second.is_none_or(side)).then_some((first, second))
+}
+
+/// Stylelint's `isStandardDirection`: a side or corner, with `to` before it
+/// unless the function is vendor-prefixed, and never one side twice.
+fn is_standard_direction(source: &str, with_to_prefix: bool) -> bool {
+  let rest = if with_to_prefix {
+    match source.get(..3) {
+      Some(to) if to.eq_ignore_ascii_case("to ") => &source[3..],
+      _ => return false,
+    }
+  } else {
+    source
+  };
+  match direction_words(rest) {
+    None => false,
+    Some((first, Some(second))) => first != second,
+    Some((_, None)) => true,
+  }
+}
+
+/// Whether `text` is `[\d.]+` followed by an angle unit.
+fn is_angle(text: &str) -> bool {
+  ["deg", "grad", "rad", "turn"].iter().any(|unit| {
+    text.strip_suffix(unit).is_some_and(|number| {
+      !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    })
+  })
+}
+
+/// Whether `text` has `in` as a word (`\bin\b`, ignoring case).
+fn has_in_keyword(text: &str) -> bool {
+  let lower = text.to_ascii_lowercase();
+  lower.match_indices("in").any(|(at, _)| {
+    let before = lower[..at].chars().next_back();
+    let after = lower[at + 2..].chars().next();
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+    !word(before) && !word(after)
+  })
+}
 
 impl Check for FunctionLinearGradientNoNonstandardDirectionCheck {
-  /// Checks each declaration as written, property through `;`: no property
-  /// can look like a `linear-gradient(` call.
+  /// Flags a `linear-gradient()` whose first argument is a side or corner
+  /// written wrongly (`top` where `to top` is meant, or the reverse for a
+  /// vendor-prefixed function) or an angle without a unit, at that argument.
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     for decl in tree.walk_decls() {
-      check_value(decl.source_text(), decl.span().offset, &mut diags);
+      let value = decl.value();
+      if !value.to_ascii_lowercase().contains("linear-gradient(") {
+        continue;
+      }
+      let value_start = decl.value_start();
+      let parsed = value_parser::parse(value);
+      value_parser::walk(&parsed, &mut |outer| {
+        if !outer.is_function() {
+          return true;
+        }
+        let source = value[outer.source_index..outer.source_end_index].to_ascii_lowercase();
+        let with_to_prefix = autoprefixable::vendor_prefix_len(outer.value) == 0;
+        let inner = value_parser::parse(&source);
+        value_parser::walk(&inner, &mut |node| {
+          if !node.is_function() || !is_linear_gradient_name(node.value) {
+            return true;
+          }
+          let expression_index = node.source_index + node.value.len() + 1;
+          let end = node.source_end_index - usize::from(source[..node.source_end_index].ends_with(')'));
+          let Some(expression) = source.get(expression_index..end) else {
+            return true;
+          };
+          let first_raw = expression.split(',').next().unwrap_or("");
+          let first = first_raw.trim();
+          if !is_standard_syntax_value(first) || first.starts_with("var(") || has_in_keyword(first) {
+            return true;
+          }
+          let complain = first.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+            && !is_angle(first)
+            || !first.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+              && ["top", "left", "bottom", "right"].iter().any(|side| first.contains(side))
+              && !is_standard_direction(first, with_to_prefix);
+          if complain {
+            let index = value_start + outer.source_index + expression_index;
+            diags.push(
+              Diagnostic::new(NAME, "Nonstandard direction".to_string())
+                .span(Span::new(index, first_raw.trim_end().len())),
+            );
+          }
+          true
+        });
+        true
+      });
     }
     diags
   }
-}
-
-/// Flags unprefixed `linear-gradient()` calls whose direction omits `to`.
-/// Vendor-prefixed calls legitimately use the old syntax and are skipped.
-fn check_value(value: &str, base_offset: usize, diags: &mut Vec<Diagnostic>) {
-  let lower = value.to_ascii_lowercase();
-  let bytes = lower.as_bytes();
-  let len = bytes.len();
-  let mut i = 0;
-
-  while i < len {
-    if bytes[i] == b'(' && i > 0 {
-      // Find start of function name.
-      let paren_pos = i;
-      let mut start = i;
-      while start > 0
-        && (bytes[start - 1].is_ascii_alphanumeric()
-          || bytes[start - 1] == b'-'
-          || bytes[start - 1] == b'_')
-      {
-        start -= 1;
-      }
-      let fname = &lower[start..paren_pos];
-
-      // Only check unprefixed standard gradient functions.
-      // Vendor-prefixed versions use the old syntax legitimately.
-      if STANDARD_GRADIENT_FUNCTIONS.contains(&fname) {
-        // Extract the first argument (before the first comma).
-        let after_paren = paren_pos + 1;
-        // Find matching close paren.
-        let mut depth = 1i32;
-        let mut close = after_paren;
-        for (j, &byte) in bytes.iter().enumerate().take(len).skip(after_paren) {
-          if byte == b'(' {
-            depth += 1;
-          } else if byte == b')' {
-            depth -= 1;
-            if depth == 0 {
-              close = j;
-              break;
-            }
-          }
-        }
-        // Get first argument (before first comma at depth 0).
-        let args_area = &lower[after_paren..close];
-        let first_arg = if let Some(comma) = find_top_level_comma(args_area) {
-          args_area[..comma].trim()
-        } else {
-          args_area.trim()
-        };
-
-        // Check if the first argument is a non-standard direction.
-        if is_nonstandard_direction(first_arg) {
-          diags.push(
-            Diagnostic::new(
-              NAME,
-              format!("Unexpected non-standard direction \"{}\"", first_arg),
-            )
-            .span(Span::new(base_offset + start, close + 1 - start)),
-          );
-        }
-
-        i = close + 1;
-        continue;
-      }
-    }
-    i += 1;
-  }
-}
-
-/// Check if a first argument is a non-standard direction.
-///
-/// Non-standard means:
-/// - A bare direction keyword like `top`, `bottom`, `left`, `right`
-///   (including two-word combos like `top right`)
-/// - A `to` keyword followed by an angle like `to 90deg` (this is also invalid)
-///
-/// Standard means:
-/// - `to top`, `to bottom`, `to left`, `to right`, `to top right`, etc.
-/// - An angle like `45deg`, `1turn`, `100grad`, etc.
-/// - A color (starts a color stop directly, no direction)
-fn is_nonstandard_direction(first_arg: &str) -> bool {
-  let trimmed = first_arg.trim();
-
-  if trimmed.is_empty() {
-    return false;
-  }
-
-  // Check for bare direction keywords (non-standard)
-  if NON_STANDARD_DIRECTIONS.contains(&trimmed) {
-    return true;
-  }
-
-  // "to" followed by angle is invalid too (e.g., "to 90deg")
-  if let Some(after_to) = trimmed.strip_prefix("to ") {
-    let after_to = after_to.trim();
-    if looks_like_angle(after_to) {
-      return true;
-    }
-  }
-
-  false
-}
-
-/// Check if a string looks like a CSS angle value.
-fn looks_like_angle(s: &str) -> bool {
-  let s = s.trim();
-  if s.is_empty() {
-    return false;
-  }
-  // Angles end with deg, grad, rad, or turn
-  let units = ["deg", "grad", "rad", "turn"];
-  for unit in &units {
-    if let Some(num_part) = s.strip_suffix(unit) {
-      let num_part = num_part.trim();
-      if !num_part.is_empty()
-        && num_part
-          .bytes()
-          .all(|b| b.is_ascii_digit() || b == b'.' || b == b'-' || b == b'+')
-      {
-        return true;
-      }
-    }
-  }
-  false
-}
-
-/// Find the position of the first comma at depth 0 (not inside nested parens).
-fn find_top_level_comma(s: &str) -> Option<usize> {
-  let mut depth = 0i32;
-  for (i, b) in s.bytes().enumerate() {
-    match b {
-      b'(' => depth += 1,
-      b')' => depth -= 1,
-      b',' if depth == 0 => return Some(i),
-      _ => {}
-    }
-  }
-  None
 }
 
 #[cfg(test)]

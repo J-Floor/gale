@@ -69,7 +69,7 @@ impl BlockNoEmptyCheck {
       // Comments count as content unless `ignore: ["comments"]`.
       BlockContent::OnlyRegularComments => self.ignore_comments,
     };
-    empty.then(|| Diagnostic::new(NAME, "Unexpected empty block").span(Span::new(open, end - open)))
+    empty.then(|| Diagnostic::new(NAME, "Empty block").span(Span::new(open, end - open)))
   }
 }
 
@@ -232,7 +232,7 @@ mod tests {
   fn reports_empty_style_rule() {
     let diags = configured(&BlockNoEmpty, None).check_source(&context("a { }", Syntax::Css));
     assert_eq!(diags.len(), 1);
-    assert_eq!(diags[0].message, "Unexpected empty block");
+    assert_eq!(diags[0].message, "Empty block");
     // From the `{` to the end of the block.
     assert_eq!((diags[0].span.offset, diags[0].span.length), (2, 3));
   }

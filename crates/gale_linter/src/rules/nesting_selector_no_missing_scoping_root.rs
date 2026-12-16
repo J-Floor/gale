@@ -126,10 +126,7 @@ impl Check for NestingSelectorNoMissingScopingRootCheck {
         diags.push(
           Diagnostic::new(
             NAME,
-            format!(
-              "Unexpected nesting selector \"&\" without a scoping root in \"{}\"",
-              rule.selector()
-            ),
+            "Missing scoping root".to_string(),
           )
           .span(Span::new(start + offset, 1)),
         );
@@ -168,8 +165,8 @@ mod tests {
   }
 
   /// The message for a rule with `selector`.
-  fn message(selector: &str) -> String {
-    format!("Unexpected nesting selector \"&\" without a scoping root in \"{selector}\"")
+  fn message(_selector: &str) -> String {
+    "Missing scoping root".to_string()
   }
 
   #[test]

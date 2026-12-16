@@ -1,8 +1,7 @@
-use gale_css_parser::Syntax;
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::{Diagnostic, Span};
+use gale_diagnostics::Diagnostic;
 
-use crate::braces::{ChainHead, ChainReading, scss_chain_closes};
+use crate::conditional_braces;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
@@ -43,30 +42,18 @@ impl ScssAtElseClosingBraceSpaceAfterCheck {
 }
 
 impl Check for ScssAtElseClosingBraceSpaceAfterCheck {
-  /// Scans the SCSS source for `@else` chains and flags a closing brace whose
-  /// following space does not match the option.
-  fn check(&self, _tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    if !matches!(ctx.syntax, Syntax::Scss | Syntax::Sass) {
-      return vec![];
-    }
-
-    let option = self.option;
-    scss_chain_closes(ctx.source, ChainReading::ElseRules, &[ChainHead::ElseIf])
-      .into_iter()
-      .filter(|c| c.followed_by_else)
-      .filter_map(|c| {
-        let message = match option {
-          "always-intermediate" if c.spaces != 1 => {
-            "Expected single space after closing brace of @else if before @else"
-          }
-          "never-intermediate" if c.spaces > 0 => {
-            "Unexpected space after closing brace of @else if before @else"
-          }
-          _ => return None,
-        };
-        Some(Diagnostic::new(NAME, message.to_string()).span(Span::new(c.close, 1)))
-      })
-      .collect()
+  /// Flags a `@else` statement followed by `@else` whose separating
+  /// whitespace does not match the option, one character after the statement
+  /// as stylelint-scss reports it.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
+    conditional_braces::space_after(
+      tree,
+      "else",
+      self.option == "always-intermediate",
+      NAME,
+      "Expected single space after \"}\" of @else statement",
+      "Unexpected space after \"}\" of @else statement",
+    )
   }
 }
 

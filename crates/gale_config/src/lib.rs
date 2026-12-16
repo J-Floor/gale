@@ -23,6 +23,7 @@ mod resolver;
 mod root_config;
 mod rule_set;
 mod skipped;
+mod strict;
 
 pub use discovery::{find_config, load_config};
 pub use file_settings::{ConfigSource, FileSettings, Ignored, ResolverOptions, RuleSetResolver};
@@ -33,4 +34,5 @@ pub(crate) use presets::{recommended_rule_names, resolve_preset};
 pub(crate) use raw::{ConfigFile, ConfigOverride, RuleConfigValue};
 pub use root_config::{RootConfig, RootConfigError};
 pub use rule_set::{RunSettings, WithoutConfig};
+pub use strict::{is_strict, set_strict, strict_failures, warn};
 pub use skipped::{ConfigWarning, SkippedRuleWarnings, unsupported_plugin_warnings};

@@ -33,120 +33,139 @@ impl NoIrregularWhitespaceCheck {
   }
 }
 
-/// Find byte ranges of comments in CSS/SCSS source.
-/// Returns a list of (start, end) byte offset pairs.
-/// Handles both block comments (`/* ... */`) and single-line comments (`// ...`).
-fn find_comment_ranges(source: &str) -> Vec<(usize, usize)> {
-  let mut ranges = Vec::new();
-  let bytes = source.as_bytes();
-  let len = bytes.len();
+/// The characters Stylelint's `IRREGULAR_WHITESPACES` lists.
+const IRREGULAR_WHITESPACE_CHARS: &[char] = &[
+  '\u{000B}', '\u{000C}', '\u{00A0}', '\u{0085}', '\u{1680}', '\u{180E}', '\u{FEFF}',
+  '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}',
+  '\u{2007}', '\u{2008}', '\u{2009}', '\u{200A}', '\u{200B}', '\u{2028}', '\u{2029}',
+  '\u{202F}', '\u{205F}', '\u{3000}',
+];
+
+/// The declarations whose strings Stylelint still checks, because grid
+/// templates write their cells as strings.
+const GRID_STRING_PROPS: &[&str] = &["grid", "grid-template", "grid-template-areas"];
+
+/// What Stylelint skips inside a piece of source it validates.
+#[derive(Clone, Copy)]
+struct Skips {
+  strings: bool,
+  comments: bool,
+  attributes: bool,
+}
+
+/// The byte ranges of `text` (which starts at `base`) that Stylelint
+/// normalizes away before it looks for irregular whitespace: the quoted
+/// strings, comments and attribute selectors `skips` names.
+fn skipped_ranges(text: &str, base: usize, skips: Skips, out: &mut Vec<(usize, usize)>) {
+  let bytes = text.as_bytes();
   let mut i = 0;
-  // Track if we're inside a string to avoid matching comment delimiters in strings.
-  let mut in_string: Option<u8> = None;
-
-  while i < len {
-    if let Some(quote) = in_string {
-      if bytes[i] == b'\\' {
-        i += 2; // skip escaped char
-        continue;
-      }
-      if bytes[i] == quote {
-        in_string = None;
-      }
-      i += 1;
-      continue;
-    }
-
-    if bytes[i] == b'"' || bytes[i] == b'\'' {
-      in_string = Some(bytes[i]);
-      i += 1;
-      continue;
-    }
-
-    if i + 1 < len && bytes[i] == b'/' {
-      if bytes[i + 1] == b'*' {
-        // Block comment
+  while i < bytes.len() {
+    match bytes[i] {
+      b'\\' => i += 2,
+      quote @ (b'"' | b'\'') => {
         let start = i;
-        i += 2;
-        while i + 1 < len {
-          if bytes[i] == b'*' && bytes[i + 1] == b'/' {
-            i += 2;
-            break;
+        i += 1;
+        while i < bytes.len() && bytes[i] != quote {
+          i += if bytes[i] == b'\\' { 2 } else { 1 };
+        }
+        i = (i + 1).min(bytes.len());
+        if skips.strings {
+          out.push((base + start, base + i));
+        }
+      }
+      b'/' if bytes.get(i + 1) == Some(&b'*') => {
+        let start = i;
+        i = text[i + 2..].find("*/").map_or(bytes.len(), |end| i + 2 + end + 2);
+        if skips.comments {
+          out.push((base + start, base + i));
+        }
+      }
+      b'[' if skips.attributes => {
+        let start = i;
+        let mut quote = None;
+        while i < bytes.len() {
+          match (quote, bytes[i]) {
+            (None, b']') => break,
+            (None, q @ (b'"' | b'\'')) => quote = Some(q),
+            (Some(q), c) if c == q => quote = None,
+            (_, b'\\') => i += 1,
+            _ => {}
           }
           i += 1;
         }
-        ranges.push((start, i));
-        continue;
-      } else if bytes[i + 1] == b'/' {
-        // Single-line comment (SCSS/Less)
-        let start = i;
-        while i < len && bytes[i] != b'\n' {
-          i += 1;
-        }
-        ranges.push((start, i));
-        continue;
+        i = (i + 1).min(bytes.len());
+        out.push((base + start, base + i));
       }
+      _ => i += 1,
     }
-
-    i += 1;
   }
-
-  ranges
 }
 
-/// Characters considered irregular whitespace.
-const IRREGULAR_WHITESPACE_CHARS: &[char] = &[
-  '\u{00A0}', // Non-breaking space
-  '\u{1680}', // Ogham space mark
-  '\u{2000}', // En quad
-  '\u{2001}', // Em quad
-  '\u{2002}', // En space
-  '\u{2003}', // Em space
-  '\u{2004}', // Three-per-em space
-  '\u{2005}', // Four-per-em space
-  '\u{2006}', // Six-per-em space
-  '\u{2007}', // Figure space
-  '\u{2008}', // Punctuation space
-  '\u{2009}', // Thin space
-  '\u{200A}', // Hair space
-  '\u{200B}', // Zero-width space
-  '\u{202F}', // Narrow no-break space
-  '\u{205F}', // Medium mathematical space
-  '\u{3000}', // Ideographic space
-  '\u{FEFF}', // Zero-width no-break space (BOM)
-];
-
 impl Check for NoIrregularWhitespaceCheck {
-  /// Flags irregular Unicode whitespace outside comments, which Stylelint allows.
-  fn check(&self, _tree: &PostcssTree, context: &RuleContext) -> Vec<Diagnostic> {
+  /// Flags each run of irregular whitespace in the parts of a statement
+  /// Stylelint validates: names, selectors, values, at-rule parameters and
+  /// the whitespace between them.  Comments are not validated, and neither
+  /// are quoted strings (except in grid templates) or attribute selectors.
+  fn check(&self, tree: &PostcssTree, context: &RuleContext) -> Vec<Diagnostic> {
+    let source = context.source;
+    if !source.contains(IRREGULAR_WHITESPACE_CHARS) {
+      return Vec::new();
+    }
+    let mut skipped: Vec<(usize, usize)> = Vec::new();
+    let mut comment_starts: Vec<usize> = Vec::new();
+    for comment in tree.walk_comments() {
+      let span = comment.span();
+      skipped.push((span.offset, span.end()));
+      comment_starts.push(span.offset);
+    }
+    for rule in tree.walk_rules() {
+      let text = rule.raw_selector();
+      let skips = Skips { strings: false, comments: true, attributes: true };
+      skipped_ranges(&text, rule.selector_start(), skips, &mut skipped);
+    }
+    for decl in tree.walk_decls() {
+      let grid = GRID_STRING_PROPS.contains(&decl.prop().to_ascii_lowercase().as_str());
+      let skips = Skips { strings: !grid, comments: true, attributes: false };
+      skipped_ranges(&decl.raw_value(), decl.value_start(), skips, &mut skipped);
+    }
+    for at_rule in tree.walk_at_rules() {
+      let skips = Skips { strings: true, comments: false, attributes: false };
+      skipped_ranges(&at_rule.raw_params(), at_rule.params_start(), skips, &mut skipped);
+    }
+    let skipped_at = |offset: usize| skipped.iter().any(|&(start, end)| offset >= start && offset < end);
+
     let mut diagnostics = Vec::new();
-
-    // Build a set of byte ranges that are inside comments so we can skip them.
-    // Stylelint does not flag irregular whitespace inside comments.
-    let comment_ranges = find_comment_ranges(context.source);
-
-    for (i, ch) in context.source.char_indices() {
-      if IRREGULAR_WHITESPACE_CHARS.contains(&ch) {
-        // Skip if inside a comment
-        if comment_ranges
-          .iter()
-          .any(|&(start, end)| i >= start && i < end)
-        {
-          continue;
-        }
+    let mut run: Option<(usize, usize)> = None;
+    let flush = |run: &mut Option<(usize, usize)>, diagnostics: &mut Vec<Diagnostic>| {
+      if let Some((start, end)) = run.take() {
         diagnostics.push(
-          Diagnostic::new(
-            NAME,
-            format!(
-              "Unexpected irregular whitespace character (U+{:04X})",
-              ch as u32
-            ),
-          )
-          .span(Span::new(i, ch.len_utf8())),
+          Diagnostic::new(NAME, "Irregular whitespace").span(Span::new(start, end - start)),
         );
       }
+    };
+    for (offset, ch) in source.char_indices() {
+      if IRREGULAR_WHITESPACE_CHARS.contains(&ch) && !skipped_at(offset) {
+        // The whitespace before a comment statement, and at the end of the
+        // source, belongs to nothing Stylelint validates.
+        let tail = &source[offset..];
+        let rest = tail.trim_start();
+        let offset_after = source.len() - rest.len();
+        if rest.is_empty() || comment_starts.contains(&offset_after) {
+          flush(&mut run, &mut diagnostics);
+          continue;
+        }
+        match &mut run {
+          Some((_, end)) if *end == offset => *end = offset + ch.len_utf8(),
+          _ => {
+            flush(&mut run, &mut diagnostics);
+            run = Some((offset, offset + ch.len_utf8()));
+          }
+        }
+      } else {
+        flush(&mut run, &mut diagnostics);
+      }
     }
-
+    flush(&mut run, &mut diagnostics);
     diagnostics
   }
 }
@@ -164,7 +183,7 @@ mod tests {
     let context = ctx_with_source(source);
     let diags = rule.check_source(&context);
     assert_eq!(diags.len(), 1);
-    assert!(diags[0].message.contains("U+00A0"));
+    assert_eq!(diags[0].message, "Irregular whitespace");
   }
 
   #[test]
@@ -174,7 +193,7 @@ mod tests {
     let context = ctx_with_source(source);
     let diags = rule.check_source(&context);
     assert_eq!(diags.len(), 1);
-    assert!(diags[0].message.contains("U+200B"));
+    assert_eq!(diags[0].message, "Irregular whitespace");
   }
 
   #[test]

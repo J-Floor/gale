@@ -154,7 +154,7 @@ const LENGTH_UNITS: &[&str] = &[
 ];
 
 /// Whether `lower` is one of Stylelint's `fontFamilyKeywords`.
-fn is_font_family_keyword(lower: &str) -> bool {
+pub(crate) fn is_font_family_keyword(lower: &str) -> bool {
   CSS_WIDE_KEYWORDS.contains(&lower) || is_generic_font_family(lower)
 }
 
@@ -247,19 +247,19 @@ fn quotes_required(family: &str) -> bool {
 }
 
 /// A font family found in a value.
-struct Family {
+pub(crate) struct Family {
   /// The name: a word, a string's content, or words joined by the
   /// whitespace or divider between them.
-  name: String,
+  pub(crate) name: String,
   /// The quote of a string family.
-  quote: Option<char>,
+  pub(crate) quote: Option<char>,
   /// Byte offset in the value where the family starts.
-  source_index: usize,
+  pub(crate) source_index: usize,
 }
 
 impl Family {
   /// The family as written: its name, quoted if it was.
-  fn raw_name(&self) -> String {
+  pub(crate) fn raw_name(&self) -> String {
     match self.quote {
       Some(q) => format!("{q}{}{q}", self.name),
       None => self.name.clone(),
@@ -285,7 +285,7 @@ fn is_comma(node: &ValueNode) -> bool {
 
 /// Stylelint's `findFontFamily`: the font families in a `font` or
 /// `font-family` value, skipping the other parts of the `font` shorthand.
-fn find_font_family(value: &str) -> Vec<Family> {
+pub(crate) fn find_font_family(value: &str) -> Vec<Family> {
   let nodes = value_parser::parse(value);
   if let [only] = nodes.as_slice()
     && CSS_WIDE_KEYWORDS.contains(&only.value.to_ascii_lowercase().as_str())
@@ -423,7 +423,7 @@ impl FontFamilyNameQuotesCheck {
       )
     } else {
       (
-        format!("Unexpected quotes around \"{name}\""),
+        format!("Expected no quotes around \"{name}\""),
         Edit::new(Span::new(start, name.len() + 2), name.to_string()),
       )
     };

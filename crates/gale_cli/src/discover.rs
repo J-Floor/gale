@@ -225,13 +225,13 @@ fn walker(root: &Path, opts: &DiscoverOptions<'_>, warn_missing_ignore_file: boo
   if let Some(ignore_file) = opts.ignore_path {
     if ignore_file.exists() {
       if let Some(err) = builder.add_ignore(ignore_file) {
-        eprintln!(
+        gale_config::warn(format!(
           "Warning: failed to load ignore file {}: {err}",
           ignore_file.display()
-        );
+        ));
       }
     } else if warn_missing_ignore_file {
-      eprintln!("Warning: ignore file not found: {}", ignore_file.display());
+      gale_config::warn(format!("Warning: ignore file not found: {}", ignore_file.display()));
     }
   }
 
@@ -242,7 +242,7 @@ fn walker(root: &Path, opts: &DiscoverOptions<'_>, warn_missing_ignore_file: boo
   for pat in opts.ignore_patterns {
     // Negated, so matching files are excluded.
     if let Err(err) = overrides.add(&format!("!{pat}")) {
-      eprintln!("Warning: invalid ignore pattern '{pat}': {err}");
+      gale_config::warn(format!("Warning: invalid ignore pattern '{pat}': {err}"));
     }
   }
   if let Ok(built) = overrides.build() {
@@ -267,7 +267,7 @@ pub(crate) fn discover_files(paths: &[String], opts: &DiscoverOptions<'_>) -> Di
       let matcher = match glob::compile(&pattern) {
         Ok(matcher) => matcher,
         Err(err) => {
-          eprintln!("Warning: invalid glob pattern '{pattern}': {err}");
+          gale_config::warn(format!("Warning: invalid glob pattern '{pattern}': {err}"));
           continue;
         }
       };

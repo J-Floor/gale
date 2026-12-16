@@ -1,9 +1,11 @@
-use gale_css_parser::postcss_tree::{AtRuleRef, NodeRef, PostcssTree};
+use gale_css_parser::postcss_tree::PostcssTree;
 use gale_diagnostics::Diagnostic;
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+
+use super::declaration_no_important::important_span;
 
 const NAME: &str = "keyframe-declaration-no-important";
 
@@ -36,39 +38,20 @@ impl KeyframeDeclarationNoImportantCheck {
 }
 
 impl Check for KeyframeDeclarationNoImportantCheck {
-  /// Flags every `!important` declaration in a `@keyframes` block or in
-  /// one of its keyframe selectors: browsers ignore them there.
+  /// Flags every `!important` declaration anywhere in a `@keyframes` rule:
+  /// browsers ignore them there.
   fn check(&self, tree: &PostcssTree, _context: &RuleContext) -> Vec<Diagnostic> {
     tree
-      .walk_decls()
-      .filter(|decl| decl.important() && in_keyframes_block(decl.node()))
+      .walk_at_rules()
+      .filter(|at_rule| at_rule.is_keyframes())
+      .flat_map(|at_rule| at_rule.node().walk_decls().collect::<Vec<_>>())
+      .filter(|decl| decl.important())
       .map(|decl| {
-        Diagnostic::new(
-          NAME,
-          format!(
-            "Unexpected !important in keyframe declaration \"{}\"",
-            decl.prop()
-          ),
-        )
-        .span(decl.span())
+        let span = important_span(decl).unwrap_or_else(|| decl.span());
+        Diagnostic::new(NAME, "Disallowed !important".to_string()).span(span)
       })
       .collect()
   }
-}
-
-/// Whether `decl` sits directly in a `@keyframes` block, or in a rule that
-/// does.
-fn in_keyframes_block(decl: NodeRef) -> bool {
-  let Some(parent) = decl.parent() else {
-    return false;
-  };
-  let block = match parent.as_rule() {
-    Some(rule) => rule.parent(),
-    None => Some(parent),
-  };
-  block
-    .and_then(NodeRef::as_at_rule)
-    .is_some_and(AtRuleRef::is_keyframes)
 }
 
 #[cfg(test)]

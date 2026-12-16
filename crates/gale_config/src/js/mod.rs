@@ -66,10 +66,10 @@ fn evaluate(path: &Path) -> Result<Value, ConfigError> {
   let value = match node::evaluate(path) {
     Some(Ok(evaluated)) => {
       for dropped in &evaluated.dropped {
-        eprintln!(
+        crate::strict::warn(format!(
           "warning: {shown}: dropped {dropped}, since gale reads the config as JSON, \
            which cannot hold it"
-        );
+        ));
       }
       Some(evaluated.config)
     }
@@ -81,10 +81,10 @@ fn evaluate(path: &Path) -> Result<Value, ConfigError> {
     None => {
       let reading = fallback::read(path)?;
       for skipped in &reading.skipped {
-        eprintln!(
+        crate::strict::warn(format!(
           "warning: {shown}: Node.js was not found, so gale read this config without \
            running it and skipped: {skipped}"
-        );
+        ));
       }
       reading.value
     }

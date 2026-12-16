@@ -35,7 +35,7 @@ impl KeyedListRule for DeclarationPropertyValueDisallowedList {
 
   fn message(found: &KeyedFound) -> String {
     format!(
-      "Unexpected value \"{}\" for property \"{}\"",
+      "Disallowed value \"{}\" for property \"{}\"",
       found.name, found.key
     )
   }

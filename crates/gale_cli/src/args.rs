@@ -163,6 +163,20 @@ pub(crate) struct Cli {
   /// Report `/* stylelint-disable */` comments that name no rule
   #[arg(long)]
   pub(crate) report_unscoped_disables: bool,
+
+  /// Fail the run (exit 78) on anything the config asks for that Gale
+  /// leaves out: a rule or plugin it does not implement, an `extends` it
+  /// cannot resolve, a config key it does not know, a file it cannot lint.
+  /// Without it each of these is a warning on stderr.
+  #[arg(long)]
+  pub(crate) strict_config: bool,
+
+  /// Word messages and judge edge cases as this Stylelint version does
+  /// (`MAJOR.MINOR.PATCH`), instead of looking for an installed Stylelint
+  /// and following it.  A gate that must not change with `node_modules`
+  /// pins it.
+  #[arg(long, value_name = "VERSION")]
+  pub(crate) stylelint_version: Option<String>,
 }
 
 /// The command line, or `None` when it asked for `--help` or `--version`,

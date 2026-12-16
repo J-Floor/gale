@@ -142,7 +142,7 @@ impl Check for PropertyNoDeprecatedCheck {
         NAME,
         match replacement {
           Some(repl) => format!("Expected \"{prop}\" to be \"{repl}\""),
-          None => format!("Unexpected deprecated property \"{prop}\""),
+          None => format!("Deprecated property \"{prop}\""),
         },
       )
       .span(span);

@@ -1,8 +1,7 @@
-use gale_css_parser::Syntax;
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::{Diagnostic, Span};
+use gale_diagnostics::Diagnostic;
 
-use crate::braces::{ChainHead, ChainReading, scss_chain_closes};
+use crate::conditional_braces;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
@@ -48,32 +47,20 @@ impl ScssAtIfClosingBraceNewlineAfterCheck {
 }
 
 impl Check for ScssAtIfClosingBraceNewlineAfterCheck {
-  /// Flags an `@if` closing brace, when no `@else` follows, whose trailing
-  /// newline does not match the option.
-  fn check(&self, _tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    if !matches!(ctx.syntax, Syntax::Scss | Syntax::Sass) {
-      return vec![];
-    }
-
+  /// Flags a `@if` statement whose closing brace is followed by the wrong
+  /// kind of whitespace, one character after the statement as stylelint-scss
+  /// reports it.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     if self.expectation != "always-last-in-chain" {
       return vec![];
     }
-
-    scss_chain_closes(
-      ctx.source,
-      ChainReading::IfRules,
-      &[ChainHead::If, ChainHead::ElseIf],
+    conditional_braces::newline_after(
+      tree,
+      "if",
+      NAME,
+      "Expected newline after \"}\" of @if statement",
+      "Unexpected newline after \"}\" of @if statement",
     )
-    .into_iter()
-    .filter(|c| !c.else_after_blanks && !c.line_ends_after)
-    .map(|c| {
-      Diagnostic::new(
-        NAME,
-        "Expected newline after closing brace of @if".to_string(),
-      )
-      .span(Span::new(c.close, 1))
-    })
-    .collect()
   }
 }
 

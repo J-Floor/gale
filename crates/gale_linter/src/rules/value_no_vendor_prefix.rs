@@ -77,7 +77,7 @@ impl Check for ValueNoVendorPrefixCheck {
         let text = Span::new(start + text_offset, node.value.len());
         let diag = Diagnostic::new(
           NAME,
-          format!("Unexpected vendor-prefixed value \"{}\"", node.value),
+          format!("Vendor-prefixed value \"{}\"", node.value),
         )
         .span(Span::new(start, node.value.len()));
         diags.push(if fixable {

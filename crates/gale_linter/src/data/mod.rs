@@ -7,6 +7,7 @@ mod at_rules;
 mod colors;
 mod functions;
 mod properties;
+mod reference_generated;
 mod selectors;
 mod shorthands;
 mod values;
@@ -18,7 +19,7 @@ pub use colors::{is_named_color, named_color_for_rgb, named_color_rgb};
 pub use functions::{MATH_FUNCTIONS, extract_functions, is_native_css_function};
 pub use properties::{is_known_property, is_known_property_for};
 pub use selectors::{
-  is_experimental_html_element, is_known_html_element, is_known_pseudo_class,
+  is_experimental_html_element, is_known_html_element, is_known_pseudo_class, is_known_type_selector,
   is_known_pseudo_element, is_legacy_pseudo_element,
 };
 pub use shorthands::SHORTHANDS;

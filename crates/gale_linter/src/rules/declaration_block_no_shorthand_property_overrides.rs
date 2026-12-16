@@ -1,6 +1,10 @@
-use gale_css_parser::postcss_tree::PostcssTree;
+use std::collections::HashMap;
+
+use gale_css_parser::postcss_tree::{DeclRef, NodeRef, PostcssTree};
 use gale_diagnostics::Diagnostic;
 
+use crate::autoprefixable;
+use crate::data::SHORTHANDS;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
@@ -33,169 +37,96 @@ impl DeclarationBlockNoShorthandPropertyOverridesCheck {
   }
 }
 
-/// The shorthands this rule knows, each with the longhands it resets.
-///
-/// Narrower than Stylelint's `longhandSubPropertiesOfShorthandProperties`
-/// (which `declaration-block-no-redundant-longhand-properties` follows): this
-/// is the subset gale's version of the rule has always checked, so the two
-/// tables are kept apart.
-const SHORTHAND_LONGHANDS: &[(&str, &[&str])] = &[
-  (
-    "margin",
-    &["margin-top", "margin-right", "margin-bottom", "margin-left"],
-  ),
-  (
-    "padding",
-    &[
-      "padding-top",
-      "padding-right",
-      "padding-bottom",
-      "padding-left",
-    ],
-  ),
+/// Stylelint's `shorthandToResetToInitialProperty`: properties a shorthand
+/// also resets without listing them among its longhands.
+const RESETTABLES: &[(&str, &[&str])] = &[
   (
     "border",
     &[
-      "border-color",
-      "border-style",
-      "border-width",
-      "border-top-color",
-      "border-top-style",
-      "border-top-width",
-      "border-right-color",
-      "border-right-style",
-      "border-right-width",
-      "border-bottom-color",
-      "border-bottom-style",
-      "border-bottom-width",
-      "border-left-color",
-      "border-left-style",
-      "border-left-width",
-    ],
-  ),
-  (
-    "background",
-    &[
-      "background-color",
-      "background-image",
-      "background-position",
-      "background-size",
-      "background-repeat",
-      "background-origin",
-      "background-clip",
-      "background-attachment",
+      "border-image",
+      "border-image-outset",
+      "border-image-repeat",
+      "border-image-slice",
+      "border-image-source",
+      "border-image-width",
     ],
   ),
   (
     "font",
     &[
-      "font-style",
-      "font-variant",
-      "font-weight",
-      "font-size",
-      "line-height",
-      "font-family",
-    ],
-  ),
-  ("flex", &["flex-grow", "flex-shrink", "flex-basis"]),
-  (
-    "grid",
-    &[
-      "grid-template-rows",
-      "grid-template-columns",
-      "grid-template-areas",
-      "grid-auto-rows",
-      "grid-auto-columns",
-      "grid-auto-flow",
-    ],
-  ),
-  (
-    "outline",
-    &["outline-color", "outline-style", "outline-width"],
-  ),
-  ("overflow", &["overflow-x", "overflow-y"]),
-  (
-    "transition",
-    &[
-      "transition-property",
-      "transition-duration",
-      "transition-timing-function",
-      "transition-delay",
-    ],
-  ),
-  (
-    "animation",
-    &[
-      "animation-name",
-      "animation-duration",
-      "animation-timing-function",
-      "animation-delay",
-      "animation-iteration-count",
-      "animation-direction",
-      "animation-fill-mode",
-      "animation-play-state",
-    ],
-  ),
-  (
-    "list-style",
-    &["list-style-type", "list-style-position", "list-style-image"],
-  ),
-  (
-    "text-decoration",
-    &[
-      "text-decoration-color",
-      "text-decoration-style",
-      "text-decoration-line",
+      "font-feature-settings",
+      "font-kerning",
+      "font-language-override",
+      "font-optical-sizing",
+      "font-size-adjust",
+      "font-variant-alternates",
+      "font-variant-caps",
+      "font-variant-east-asian",
+      "font-variant-emoji",
+      "font-variant-ligatures",
+      "font-variant-numeric",
+      "font-variant-position",
+      "font-variation-settings",
     ],
   ),
 ];
 
-/// The longhands `shorthand` resets, if this rule knows it.
-fn longhands_for(shorthand: &str) -> Option<&'static [&'static str]> {
-  SHORTHAND_LONGHANDS
+/// The properties a shorthand sets: its longhands, then the properties it
+/// resets without naming them.
+fn reset_by(shorthand: &str) -> impl Iterator<Item = &'static str> {
+  let longhands = SHORTHANDS
     .iter()
     .find(|(name, _)| *name == shorthand)
-    .map(|(_, longhands)| *longhands)
+    .map_or(&[][..], |(_, longhands)| *longhands);
+  let resettables = RESETTABLES
+    .iter()
+    .find(|(name, _)| *name == shorthand)
+    .map_or(&[][..], |(_, resettables)| *resettables);
+  let mut seen: Vec<&'static str> = Vec::new();
+  longhands.iter().chain(resettables).copied().filter(move |property| {
+    let new = !seen.contains(property);
+    seen.push(property);
+    new
+  })
 }
 
 impl Check for DeclarationBlockNoShorthandPropertyOverridesCheck {
-  /// Flags a shorthand that appears after (and so silently overrides) a
-  /// longhand it covers.  Names match ignoring case and print as written,
-  /// as Stylelint's do.
+  /// Flags a shorthand declared after a longhand it overrides, once for each
+  /// such longhand.  Names match ignoring case and print as written, and a
+  /// vendor-prefixed shorthand only overrides longhands with the same prefix,
+  /// as in Stylelint.
   fn check(&self, tree: &PostcssTree, _context: &RuleContext) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for rule in tree.walk_rules() {
-      // The longhands seen so far: lower-cased, then as written.
-      let mut seen_longhands: Vec<(String, &str)> = Vec::new();
-      for decl in rule.child_decls() {
-        let written = decl.prop();
-        let prop = written.to_ascii_lowercase();
-
-        if let Some(longhands) = longhands_for(&prop)
-          && let Some(longhand) = longhands.iter().find_map(|longhand| {
-            seen_longhands
-              .iter()
-              .find(|(seen, _)| seen == longhand)
-              .map(|(_, written)| *written)
-          })
-        {
-          // Only the first overridden longhand (in the table's order) is
-          // reported.
+    let mut blocks: Vec<Vec<DeclRef>> = vec![tree
+      .root_nodes()
+      .filter_map(NodeRef::as_decl)
+      .collect()];
+    blocks.extend(
+      tree
+        .walk()
+        .filter(|node| node.as_rule().is_some() || node.as_at_rule().is_some())
+        .map(|node| node.child_decls().collect()),
+    );
+    for block in blocks {
+      let mut declarations: HashMap<String, &str> = HashMap::new();
+      for decl in block {
+        let prop = decl.prop();
+        let lower = prop.to_ascii_lowercase();
+        let unprefixed = autoprefixable::unprefixed(&lower);
+        let prefix = autoprefixable::vendor_prefix(&lower);
+        declarations.insert(lower.clone(), prop);
+        for property in reset_by(unprefixed) {
+          let Some(overridden) = declarations.get(&format!("{prefix}{property}")) else {
+            continue;
+          };
           diagnostics.push(
             Diagnostic::new(
               NAME,
-              format!("Unexpected shorthand \"{written}\" after \"{longhand}\""),
+              format!("Overridden property \"{overridden}\" by shorthand \"{prop}\""),
             )
-            .span(decl.span()),
+            .message_args([prop, overridden])
+            .span(decl.node().word_span(prop)),
           );
-        }
-
-        if !seen_longhands.iter().any(|(seen, _)| *seen == prop)
-          && SHORTHAND_LONGHANDS
-            .iter()
-            .any(|(_, longhands)| longhands.contains(&prop.as_str()))
-        {
-          seen_longhands.push((prop, written));
         }
       }
     }
@@ -223,7 +154,7 @@ mod tests {
   fn reports_shorthand_overriding_longhand() {
     assert_eq!(
       messages("a { border-color: red; border: 1px solid; }", Syntax::Css),
-      ["Unexpected shorthand \"border\" after \"border-color\""]
+      ["Overridden property \"border-color\" by shorthand \"border\""]
     );
   }
 
@@ -239,24 +170,27 @@ mod tests {
         "h1 { font-weight: bold; font: 16px/1.5 Arial; }",
         Syntax::Css
       ),
-      ["Unexpected shorthand \"font\" after \"font-weight\""]
+      ["Overridden property \"font-weight\" by shorthand \"font\""]
     );
   }
 
   #[test]
-  fn reports_the_first_overridden_longhand_once() {
+  fn reports_every_overridden_longhand() {
     assert_eq!(
       messages(
         "a { margin-left: 0; margin-top: 0; margin: 1px; }",
         Syntax::Css
       ),
-      ["Unexpected shorthand \"margin\" after \"margin-top\""]
+      [
+        "Overridden property \"margin-top\" by shorthand \"margin\"",
+        "Overridden property \"margin-left\" by shorthand \"margin\""
+      ]
     );
   }
 
   #[test]
   fn names_match_ignoring_case_and_print_as_written() {
-    let expected = ["Unexpected shorthand \"MARGIN\" after \"Margin-Top\""];
+    let expected = ["Overridden property \"Margin-Top\" by shorthand \"MARGIN\""];
     let source = "a { Margin-Top: 0; MARGIN: 1px; }";
     assert_eq!(messages(source, Syntax::Css), expected);
     assert_eq!(messages(source, Syntax::Scss), expected);

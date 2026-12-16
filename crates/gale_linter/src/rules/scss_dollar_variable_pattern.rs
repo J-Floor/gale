@@ -83,7 +83,10 @@ impl Check for ScssDollarVariablePatternCheck {
       .filter(|&decl| self.is_problem(decl))
       .map(|decl| {
         // stylelint-scss reports the variable (`word: prop`).
-        Diagnostic::new(NAME, "Expected $ variable name to match specified pattern")
+        let name = decl.prop().trim_start_matches('$');
+        let pattern = self.pattern.source.as_str();
+        Diagnostic::new(NAME, format!("Expected \"{name}\" to match pattern \"{pattern}\""))
+          .message_args([name, pattern])
           .span(Span::new(decl.prop_start(), decl.prop().len()))
       })
       .collect()

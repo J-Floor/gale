@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::extends::{ExtendedOverride, collect_rules_from_extends};
+use crate::extends::{ExtendedOverride, Inherited, collect_rules_from_extends};
 use crate::plugins::extract_plugin_names;
 use crate::{
   CacheStrategy, ConfigFile, ConfigOverride, FixMode, GaleConfig, ResolvedOverride, RuleConfig,
@@ -20,11 +20,14 @@ pub(crate) fn resolve_raw(raw: ConfigFile, base_dir: &Path) -> GaleConfig {
   //    Also collect any overrides defined in extended configs.
   let mut rules: HashMap<String, RuleConfig> = HashMap::new();
   let mut extended_overrides = Vec::new();
+  let mut inherited = Inherited::default();
   if let Some(ref extends) = raw.extends {
     let mut visited = HashSet::new();
-    let (ext_rules, ext_overrides) = collect_rules_from_extends(extends, base_dir, &mut visited);
+    let (ext_rules, ext_overrides, ext_inherited) =
+      collect_rules_from_extends(extends, base_dir, &mut visited);
     rules = ext_rules;
     extended_overrides = ext_overrides;
+    inherited = ext_inherited;
   }
 
   // 1b. Strip rules that extended configs disabled (severity == Off).
@@ -47,7 +50,8 @@ pub(crate) fn resolve_raw(raw: ConfigFile, base_dir: &Path) -> GaleConfig {
   }
 
   // Merge both `ignorePatterns` and `ignoreFiles` (Stylelint's field name).
-  let mut ignore_patterns = raw.ignore_patterns.unwrap_or_default();
+  let mut ignore_patterns = inherited.ignore_files;
+  ignore_patterns.extend(raw.ignore_patterns.unwrap_or_default());
   if let Some(ignore_files) = raw.ignore_files {
     ignore_patterns.extend(ignore_files);
   }
@@ -71,24 +75,51 @@ pub(crate) fn resolve_raw(raw: ConfigFile, base_dir: &Path) -> GaleConfig {
     .collect();
 
   // 4. Extract plugin names from the config.
-  let plugins = raw
-    .plugins
-    .as_ref()
-    .map(extract_plugin_names)
-    .unwrap_or_default();
+  let mut plugins = inherited.plugins;
+  plugins.extend(
+    raw
+      .plugins
+      .as_ref()
+      .map(extract_plugin_names)
+      .unwrap_or_default(),
+  );
 
   // 5. Parse the disable-report switches.  Each accepts `true`, `false`, or
   //    Stylelint's `[bool, { except, severity }]` array form, of which only
   //    the leading boolean is honoured.
-  let report_needless_disables = disable_report_enabled(raw.report_needless_disables.as_ref());
+  let report_needless_disables = disable_report_enabled(
+    raw
+      .report_needless_disables
+      .as_ref()
+      .or(inherited.report_needless_disables.as_ref()),
+  );
   let report_invalid_scope_disables =
-    disable_report_enabled(raw.report_invalid_scope_disables.as_ref());
+    disable_report_enabled(
+      raw
+        .report_invalid_scope_disables
+        .as_ref()
+        .or(inherited.report_invalid_scope_disables.as_ref()),
+    );
   let report_descriptionless_disables =
-    disable_report_enabled(raw.report_descriptionless_disables.as_ref());
-  let report_unscoped_disables = disable_report_enabled(raw.report_unscoped_disables.as_ref());
+    disable_report_enabled(
+      raw
+        .report_descriptionless_disables
+        .as_ref()
+        .or(inherited.report_descriptionless_disables.as_ref()),
+    );
+  let report_unscoped_disables = disable_report_enabled(
+    raw
+      .report_unscoped_disables
+      .as_ref()
+      .or(inherited.report_unscoped_disables.as_ref()),
+  );
 
   // 6. Parse defaultSeverity.
-  let default_severity = raw.default_severity.as_deref().and_then(|s| match s {
+  let default_severity = raw
+    .default_severity
+    .as_deref()
+    .or(inherited.default_severity.as_deref())
+    .and_then(|s| match s {
     "warning" => Some(Severity::Warning),
     "error" => Some(Severity::Error),
     _ => None,
@@ -109,6 +140,7 @@ pub(crate) fn resolve_raw(raw: ConfigFile, base_dir: &Path) -> GaleConfig {
   let custom_syntax = raw
     .custom_syntax
     .as_ref()
+    .or(inherited.custom_syntax.as_ref())
     .and_then(|v| v.as_str().map(String::from));
 
   // 8. The CLI-equivalent switches.
@@ -165,7 +197,10 @@ fn resolve_override(ov: ConfigOverride, base_dir: &Path, depth: usize) -> Vec<Re
 
   // Rules from the override's extends, and the overrides they bring.
   let (mut ov_rules, nested) = match ov.extends {
-    Some(ref extends) => collect_rules_from_extends(extends, base_dir, &mut HashSet::new()),
+    Some(ref extends) => {
+      let (rules, nested, _) = collect_rules_from_extends(extends, base_dir, &mut HashSet::new());
+      (rules, nested)
+    }
     None => (HashMap::new(), Vec::new()),
   };
   // The override's own rules.  Off entries are kept so they can remove

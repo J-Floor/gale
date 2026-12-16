@@ -85,7 +85,7 @@ impl Check for SelectorPseudoClassNoUnknownCheck {
         Diagnostic::new(
           NAME,
           format!(
-            "Unexpected unknown pseudo-class selector \":{}\"",
+            "Unknown pseudo-class selector \":{}\"",
             entry.name
           ),
         )

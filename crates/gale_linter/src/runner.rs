@@ -13,6 +13,7 @@ use gale_css_parser::postcss_tree::PostcssTree;
 use gale_css_parser::{SourceMap, Syntax, lintable_source};
 use gale_diagnostics::{Diagnostic, LintResult, Severity, SourceLineIndex, Span};
 
+use crate::custom_message::Message;
 use crate::disables::{self, DisablePolicy};
 use crate::embedded::{EmbeddedRoot, HostLanguage, lint_host};
 use crate::known_rules::{self, RuleSupport};
@@ -28,7 +29,9 @@ use crate::rule::{Check, Rule, RuleContext, RuleMeta};
 #[derive(Debug, Clone, Default)]
 struct CommonOptions {
   /// `message`, which replaces the warning text.
-  message: Option<String>,
+  message: Option<Message>,
+  /// Why the `message` is not one, when it is not.
+  message_error: Option<String>,
   /// `url`, a documentation link attached to the warning.
   url: Option<String>,
   /// `disableFix: true`, which keeps the report but drops its autofix.
@@ -49,9 +52,15 @@ impl CommonOptions {
         .and_then(|v| v.as_str())
         .map(String::from)
     };
+    let (message, message_error) = match secondary.get(MESSAGE_KEY).map(Message::from_value) {
+      Some(Ok(message)) => (Some(message), None),
+      Some(Err(problem)) => (None, Some(problem)),
+      None => (None, None),
+    };
     let flag = |key: &str| secondary.get(key).and_then(|v| v.as_bool()) == Some(true);
     Self {
-      message: text(MESSAGE_KEY),
+      message,
+      message_error,
       url: text(URL_KEY),
       disable_fix: flag(DISABLE_FIX_KEY),
       report_disables: flag(REPORT_DISABLES_KEY),
@@ -361,6 +370,12 @@ impl RuleSet {
         Err(problems) => problems
           .into_iter()
           .for_each(|problem| report(problem.into_text())),
+      }
+      if let Some(problem) = &active.common.message_error {
+        report(format!(
+          "Invalid option \"message\" for rule \"{}\": {problem}",
+          active.config_name
+        ));
       }
       // A regex literal that does not compile is reported wherever it is,
       // but only stops the rule when the rule says so: in a list it just

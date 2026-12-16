@@ -73,7 +73,7 @@ impl Check for MediaFeatureNameNoUnknownCheck {
         diags.push(
           Diagnostic::new(
             NAME,
-            format!("Unexpected unknown media feature name \"{}\"", feature.name),
+            format!("Unknown media feature name \"{}\"", feature.name),
           )
           .span(span),
         );

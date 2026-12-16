@@ -117,7 +117,7 @@ impl Check for MediaTypeNoDeprecatedCheck {
         diags.push(
           Diagnostic::new(
             NAME,
-            format!("Unexpected deprecated media type \"{media_type}\""),
+            format!("Deprecated media type \"{media_type}\""),
           )
           .span(Span::new(at.params_start() + offset, media_type.len())),
         );

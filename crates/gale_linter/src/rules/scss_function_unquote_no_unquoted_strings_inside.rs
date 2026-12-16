@@ -1,6 +1,10 @@
-use gale_css_parser::Syntax;
+use std::collections::HashMap;
+
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_css_parser::value_parser::{self, NodeKind};
+use gale_diagnostics::{Diagnostic, Span};
+
+use crate::data::is_native_css_function;
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
@@ -31,36 +35,46 @@ impl ScssFunctionUnquoteNoUnquotedStringsInsideCheck {
   }
 }
 
-impl Check for ScssFunctionUnquoteNoUnquotedStringsInsideCheck {
-  /// Flags `unquote()` calls whose argument is already unquoted.
-  fn check(&self, tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    if !matches!(ctx.syntax, Syntax::Scss | Syntax::Sass) {
-      return vec![];
-    }
 
-    tree
-      .walk_decls()
-      .filter(|decl| has_unquoted_argument(decl.written_value()))
-      .map(|decl| {
-        Diagnostic::new(NAME, "Unexpected unquoted string inside unquote()").span(decl.span())
-      })
-      .collect()
+/// The kind of the last node in each `$variable` declaration's value, as
+/// stylelint-scss's `vars` table records it.
+fn variable_kinds(tree: &PostcssTree) -> HashMap<String, NodeKind> {
+  let mut vars = HashMap::new();
+  for decl in tree.walk_decls().filter(|decl| decl.prop().starts_with('$')) {
+    let parsed = value_parser::parse(decl.value());
+    value_parser::walk(&parsed, &mut |node| {
+      vars.insert(decl.prop().to_string(), node.kind);
+      true
+    });
   }
+  vars
 }
-
-/// Whether the first `unquote(` in `value` (as written) takes something
-/// other than a string, a variable or nothing.
-fn has_unquoted_argument(value: &str) -> bool {
-  // Simple pattern: look for `unquote(` followed by something that is NOT a quote
-  let Some(idx) = value.find("unquote(") else {
-    return false;
-  };
-  let trimmed = value[idx + 8..].trim_start();
-  !trimmed.is_empty()
-    && !trimmed.starts_with('"')
-    && !trimmed.starts_with('\'')
-    && !trimmed.starts_with('$')
-    && !trimmed.starts_with(')')
+impl Check for ScssFunctionUnquoteNoUnquotedStringsInsideCheck {
+  /// Flags `unquote()` calls whose first argument is not a quoted string
+  /// (or a variable holding one), at the function name.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
+    let vars = variable_kinds(tree);
+    let mut diagnostics = Vec::new();
+    for decl in tree.walk_decls() {
+      let parsed = value_parser::parse(decl.value());
+      value_parser::walk(&parsed, &mut |node| {
+        if node.is_function() && node.value == "unquote" && !is_native_css_function(node.value) {
+          if let Some(first) = node.nodes.first()
+            && ((first.quote.is_none() && !first.value.starts_with('$'))
+              || vars.get(first.value) == Some(&NodeKind::Word))
+          {
+            let start = decl.value_start() + node.source_index;
+            diagnostics.push(
+              Diagnostic::new(NAME, "Unquote function used with an already-unquoted string")
+                .span(Span::new(start, node.value.len())),
+            );
+          }
+        }
+        true
+      });
+    }
+    diagnostics
+  }
 }
 
 #[cfg(test)]

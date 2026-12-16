@@ -73,7 +73,7 @@ impl Check for KeyframesNamePatternCheck {
         continue;
       }
       let message =
-        format!("Expected keyframes name \"{name}\" to match pattern \"{pattern_str}\"");
+        format!("Expected \"{name}\" to match pattern \"{pattern_str}\"");
       diags.push(
         Diagnostic::new(NAME, message)
           .span(Span::new(name_offset, name.len()))

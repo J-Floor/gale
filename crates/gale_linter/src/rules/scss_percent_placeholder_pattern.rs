@@ -84,11 +84,11 @@ impl Check for ScssPercentPlaceholderPatternCheck {
                 Diagnostic::new(
                   NAME,
                   format!(
-                    "Expected %{} to match pattern \"{}\"",
-                    placeholder_name, pattern_str
+                    "Expected \"{placeholder_name}\" to match pattern \"{pattern_str}\""
                   ),
                 )
-                .span(rule.span()),
+                .message_args([placeholder_name, pattern_str])
+                .span(rule.node().word_span(&format!("%{placeholder_name}"))),
               );
             }
           }

@@ -1,6 +1,13 @@
 use std::sync::OnceLock;
 
 static STYLELINT_VERSION: OnceLock<Option<(u32, u32, u32)>> = OnceLock::new();
+static PINNED: OnceLock<(u32, u32, u32)> = OnceLock::new();
+
+/// Follow `version` instead of an installed Stylelint, for the rest of the
+/// process.  Call it before anything is linted; a second call is ignored.
+pub fn pin(version: (u32, u32, u32)) {
+  let _ = PINNED.set(version);
+}
 
 /// Returns the major version of the locally-installed Stylelint package by
 /// reading `node_modules/stylelint/package.json` from the current working
@@ -33,6 +40,9 @@ pub fn installed_at_least_patch(major: u32, minor: u32, patch: u32) -> bool {
 /// The `(major, minor, patch)` version of the installed Stylelint, found
 /// once per process, or `None` when there is none.
 fn installed_version() -> Option<(u32, u32, u32)> {
+  if let Some(pinned) = PINNED.get() {
+    return Some(*pinned);
+  }
   *STYLELINT_VERSION.get_or_init(detect)
 }
 
@@ -46,6 +56,9 @@ fn detect() -> Option<(u32, u32, u32)> {
 /// or the closest of its ancestors that has one, or `None` when there is
 /// none.
 pub fn installed_version_from(start: &std::path::Path) -> Option<(u32, u32, u32)> {
+  if let Some(pinned) = PINNED.get() {
+    return Some(*pinned);
+  }
   let mut dir = start;
   loop {
     let pkg = dir.join("node_modules/stylelint/package.json");
@@ -62,7 +75,7 @@ pub fn installed_version_from(start: &std::path::Path) -> Option<(u32, u32, u32)
 
 /// `(major, minor, patch)` from a version string such as `16.26.1`; a
 /// missing (or pre-release, `0-beta`) part counts as 0.
-fn parse_version(version: &str) -> Option<(u32, u32, u32)> {
+pub fn parse_version(version: &str) -> Option<(u32, u32, u32)> {
   let mut parts = version.split('.');
   let major = parts.next()?.parse().ok()?;
   let mut next = || parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);

@@ -78,7 +78,7 @@ impl Check for SelectorNoVendorPrefixCheck {
         diags.push(
           Diagnostic::new(
             NAME,
-            format!("Unexpected vendor-prefixed selector \"{}\"", pseudo.value),
+            format!("Vendor-prefixed selector \"{}\"", pseudo.value),
           )
           .span(span)
           .fix(Fix::new(
@@ -123,7 +123,7 @@ mod tests {
     assert_eq!(warnings.len(), 1);
     assert_eq!(
       warnings[0].message,
-      "Unexpected vendor-prefixed selector \":-ms-fullscreen\""
+      "Vendor-prefixed selector \":-ms-fullscreen\""
     );
     assert_eq!((warnings[0].span.offset, warnings[0].span.length), (6, 15));
   }

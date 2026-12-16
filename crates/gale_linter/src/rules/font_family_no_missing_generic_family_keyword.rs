@@ -1,11 +1,13 @@
-use gale_css_parser::Syntax;
-use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_css_parser::postcss_tree::{NodeRef, PostcssTree};
+use gale_diagnostics::{Diagnostic, Span};
 
-use crate::data::{is_css_wide_keyword, is_generic_font_family};
+use crate::data::is_css_wide_keyword;
+use crate::standard_syntax::is_standard_syntax_value;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+
+use super::font_family_name_quotes::{find_font_family, is_font_family_keyword};
 
 const NAME: &str = "font-family-no-missing-generic-family-keyword";
 
@@ -40,84 +42,117 @@ impl FontFamilyNoMissingGenericFamilyKeywordCheck {
   }
 }
 
-impl Check for FontFamilyNoMissingGenericFamilyKeywordCheck {
-  /// Flags a `font-family` whose last entry is not a generic family keyword.
-  fn check(&self, tree: &PostcssTree, context: &RuleContext) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
+/// Stylelint's `systemFontKeywords`: what a `font` shorthand may be set to
+/// instead of a font.
+fn is_system_font_keyword(lower: &str) -> bool {
+  is_css_wide_keyword(lower)
+    || matches!(
+      lower,
+      "caption" | "icon" | "menu" | "message-box" | "small-caption" | "status-bar"
+    )
+}
 
-    // The declarations of style rules, so never `@font-face`'s.
-    for decl in tree.walk_decls() {
-      if !decl.in_style_rule() {
-        continue;
-      }
-      // The property in any case in CSS, as written elsewhere.
-      let prop = decl.prop();
-      let is_font_family = match context.syntax {
-        Syntax::Css => prop.eq_ignore_ascii_case("font-family"),
-        _ => prop == "font-family",
-      };
-      if !is_font_family {
-        continue;
-      }
+/// Whether the last comma-separated part of `value` is a variable or not
+/// standard syntax, so the family it stands for cannot be known.
+fn is_last_font_family_variable(value: &str) -> bool {
+  let last = comma_parts(value).pop().unwrap_or_default();
+  !last.is_empty()
+    && (last.to_ascii_lowercase().starts_with("var(") || !is_standard_syntax_value(&last))
+}
 
-      let value = decl.value().trim();
-      if value.is_empty() {
-        continue;
-      }
-
-      if is_css_wide_keyword(value) {
-        continue;
-      }
-
-      // Skip if the value contains var() — the custom property may
-      // resolve to a value that includes a generic family.
-      // Also match SCSS interpolation like var(--#{$prefix}...)
-      if value.contains("var(") || value.contains("#{") || value.contains('$') {
-        continue;
-      }
-
-      // Skip non-standard-syntax values: SCSS function calls (the
-      // entire value is a single function invocation like
-      // `font-family('sans')` or `type.font('mono')`).
-      if value.ends_with(')') && !value.contains(',') {
-        // If the value looks like a single function call, skip it.
-        if let Some(paren_pos) = value.find('(') {
-          let func_name = &value[..paren_pos];
-          if func_name
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '-' || c == '_' || c == '.')
-          {
-            continue;
-          }
+/// `postcss.list.comma`: `value` split at the commas outside parentheses
+/// and strings, each part trimmed.
+fn comma_parts(value: &str) -> Vec<String> {
+  let mut parts = Vec::new();
+  let mut current = String::new();
+  let mut depth = 0usize;
+  let mut quote: Option<char> = None;
+  let mut escaped = false;
+  for ch in value.chars() {
+    match quote {
+      Some(q) => {
+        current.push(ch);
+        if escaped {
+          escaped = false;
+        } else if ch == '\\' {
+          escaped = true;
+        } else if ch == q {
+          quote = None;
         }
       }
-
-      // Split by comma and check if ANY entry is a generic family keyword.
-      // Stylelint accepts the declaration if any family in the list is generic,
-      // not just the last one.
-      let unquoted = |family: &'_ str| {
-        family
-          .trim()
-          .trim_start_matches(['"', '\''])
-          .trim_end_matches(['"', '\''])
-          .trim()
-          .to_string()
-      };
-      let has_generic = value.split(',').any(|family| {
-        let unquoted = unquoted(family);
-        is_generic_font_family(&unquoted)
-      });
-      let ignored = !self.ignore_font_families.is_empty()
-        && value
-          .split(',')
-          .any(|family| self.ignore_font_families.matches(&unquoted(family)));
-
-      if !has_generic && !ignored {
-        diagnostics
-          .push(Diagnostic::new(NAME, "Unexpected missing generic font family").span(decl.span()));
-      }
+      None => match ch {
+        '"' | '\'' => {
+          quote = Some(ch);
+          current.push(ch);
+        }
+        '(' => {
+          depth += 1;
+          current.push(ch);
+        }
+        ')' => {
+          depth = depth.saturating_sub(1);
+          current.push(ch);
+        }
+        ',' if depth == 0 => {
+          parts.push(current.trim().to_string());
+          current.clear();
+        }
+        _ => current.push(ch),
+      },
     }
+  }
+  parts.push(current.trim().to_string());
+  parts
+}
 
+impl Check for FontFamilyNoMissingGenericFamilyKeywordCheck {
+  /// Flags a `font-family` or `font` value that names no generic family,
+  /// at its last family.  `@font-face` and `@font-palette-values` are left
+  /// alone, and so is a value that ends in something that may stand for a
+  /// generic family (a variable, a Sass expression).
+  fn check(&self, tree: &PostcssTree, _context: &RuleContext) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for decl in tree.walk_decls() {
+      let prop = decl.prop().to_ascii_lowercase();
+      if prop != "font" && prop != "font-family" {
+        continue;
+      }
+      if let Some(at_rule) = decl.node().parent().and_then(NodeRef::as_at_rule)
+        && matches!(
+          at_rule.name().to_ascii_lowercase().as_str(),
+          "font-face" | "font-palette-values"
+        )
+      {
+        continue;
+      }
+      let value = decl.value();
+      if decl.prop() == "font" && is_system_font_keyword(&value.to_ascii_lowercase()) {
+        continue;
+      }
+      if is_last_font_family_variable(value) {
+        continue;
+      }
+      let families = find_font_family(value);
+      let Some(last) = families.last() else {
+        continue;
+      };
+      if families
+        .iter()
+        .any(|family| family.quote.is_none() && is_font_family_keyword(&family.name.to_ascii_lowercase()))
+      {
+        continue;
+      }
+      if families
+        .iter()
+        .any(|family| self.ignore_font_families.matches(&family.name))
+      {
+        continue;
+      }
+      let start = decl.value_start() + last.source_index;
+      diagnostics.push(
+        Diagnostic::new(NAME, "Missing generic font family").span(Span::new(start, last.raw_name().len())),
+      );
+    }
     diagnostics
   }
 }

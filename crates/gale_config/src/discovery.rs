@@ -11,6 +11,8 @@ use crate::{ConfigError, ConfigFile, GaleConfig};
 const CONFIG_FILENAMES: &[&str] = &[
   "gale.json",
   "gale.toml",
+  "gale.yaml",
+  "gale.yml",
   ".stylelintrc",
   ".stylelintrc.json",
   ".stylelintrc.yml",

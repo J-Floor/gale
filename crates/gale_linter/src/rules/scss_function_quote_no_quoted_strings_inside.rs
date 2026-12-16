@@ -1,6 +1,10 @@
-use gale_css_parser::Syntax;
+use std::collections::HashMap;
+
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_css_parser::value_parser::{self, NodeKind};
+use gale_diagnostics::{Diagnostic, Span};
+
+use crate::data::is_native_css_function;
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
@@ -31,53 +35,45 @@ impl ScssFunctionQuoteNoQuotedStringsInsideCheck {
   }
 }
 
-impl Check for ScssFunctionQuoteNoQuotedStringsInsideCheck {
-  /// Flags `quote()` calls whose argument is already a quoted string.
-  fn check(&self, tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    if !matches!(ctx.syntax, Syntax::Scss | Syntax::Sass) {
-      return vec![];
-    }
 
-    tree
-      .walk_decls()
-      .filter(|decl| has_quoted_argument(decl.written_value()))
-      .map(|decl| {
-        Diagnostic::new(NAME, "Unexpected quoted string inside quote()").span(decl.span())
-      })
-      .collect()
+/// The kind of the last node in each `$variable` declaration's value, as
+/// stylelint-scss's `vars` table records it.
+fn variable_kinds(tree: &PostcssTree) -> HashMap<String, NodeKind> {
+  let mut vars = HashMap::new();
+  for decl in tree.walk_decls().filter(|decl| decl.prop().starts_with('$')) {
+    let parsed = value_parser::parse(decl.value());
+    value_parser::walk(&parsed, &mut |node| {
+      vars.insert(decl.prop().to_string(), node.kind);
+      true
+    });
   }
+  vars
 }
-
-/// Whether a `quote(` in `value` (as written) takes a quoted string.
-fn has_quoted_argument(value: &str) -> bool {
-  let bytes = value.as_bytes();
-  let len = bytes.len();
-  let mut i = 0;
-
-  while i < len {
-    // Look for "quote(" but ensure it's not part of another function name
-    // like "unquote(" or "str-quote("
-    let Some(pos) = value[i..].find("quote(") else {
-      break;
-    };
-    let abs_pos = i + pos;
-    // Check that the character before "quote(" is not alphanumeric, hyphen, or underscore
-    let is_standalone = abs_pos == 0 || {
-      let prev = bytes[abs_pos - 1];
-      !prev.is_ascii_alphanumeric() && prev != b'-' && prev != b'_'
-    };
-
-    if is_standalone {
-      let trimmed = value[abs_pos + 6..].trim_start();
-      if trimmed.starts_with('"') || trimmed.starts_with('\'') {
-        return true;
-      }
+impl Check for ScssFunctionQuoteNoQuotedStringsInsideCheck {
+  /// Flags `quote()` calls whose first argument is already a quoted string
+  /// (or a variable holding one), at the function name.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
+    let vars = variable_kinds(tree);
+    let mut diagnostics = Vec::new();
+    for decl in tree.walk_decls() {
+      let parsed = value_parser::parse(decl.value());
+      value_parser::walk(&parsed, &mut |node| {
+        if node.is_function() && node.value == "quote" && !is_native_css_function(node.value) {
+          if let Some(first) = node.nodes.first()
+            && (first.quote.is_some() || vars.get(first.value) == Some(&NodeKind::String))
+          {
+            let start = decl.value_start() + node.source_index;
+            diagnostics.push(
+              Diagnostic::new(NAME, "Quote function used with an already-quoted string")
+                .span(Span::new(start, node.value.len())),
+            );
+          }
+        }
+        true
+      });
     }
-
-    i = abs_pos + 6;
+    diagnostics
   }
-
-  false
 }
 
 #[cfg(test)]

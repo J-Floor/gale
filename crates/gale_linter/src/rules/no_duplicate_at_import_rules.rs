@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use gale_css_parser::postcss_tree::PostcssTree;
 use gale_css_parser::value_parser::{self, NodeKind as ValueKind, ValueNode};
-use gale_diagnostics::Diagnostic;
+use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
@@ -67,8 +67,11 @@ impl Check for NoDuplicateAtImportRulesCheck {
       };
       if duplicate {
         diagnostics.push(
-          Diagnostic::new(NAME, format!("Unexpected duplicate @import rule \"{uri}\""))
-            .span(at.span()),
+          Diagnostic::new(NAME, format!("Duplicate @import rule {uri}"))
+            .span(Span::new(
+              at.span().offset,
+              at.span().length - usize::from(at.node().source_text().ends_with(';')),
+            )),
         );
         continue;
       }
@@ -155,7 +158,7 @@ mod tests {
       assert_eq!(
         check(source, syntax),
         [(
-          "Unexpected duplicate @import rule \"reset.css\"".to_string(),
+          "Duplicate @import rule reset.css".to_string(),
           "@import url('reset.css');"
         )]
       );

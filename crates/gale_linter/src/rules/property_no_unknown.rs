@@ -128,7 +128,7 @@ impl Check for PropertyNoUnknownCheck {
         // Stylelint reports the property, not the whole declaration.
         let start = decl.prop_start();
         diags.push(
-          Diagnostic::new(NAME, format!("Unexpected unknown property \"{prop}\""))
+          Diagnostic::new(NAME, format!("Unknown property \"{prop}\""))
             .span(Span::from_range(start, start + prop.len())),
         );
       }

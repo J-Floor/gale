@@ -1,6 +1,10 @@
 //! Pseudo-class, pseudo-element and HTML element names.
 
 use super::lookup;
+use super::reference_generated::{
+  HTML_TYPE_SELECTORS, KNOWN_PSEUDO_CLASSES, KNOWN_PSEUDO_ELEMENTS, MATHML_TAG_NAMES,
+  SVG_TYPE_SELECTORS,
+};
 
 /// Whether `name` is a standard CSS pseudo-class (without the `:`).
 pub fn is_known_pseudo_class(name: &str) -> bool {
@@ -21,6 +25,15 @@ pub fn is_legacy_pseudo_element(name: &str) -> bool {
     .any(|legacy| legacy.eq_ignore_ascii_case(name))
 }
 
+/// Whether `name` is a type selector Stylelint knows: an HTML element
+/// (ignoring case), an SVG element (as written) or a MathML element
+/// (ignoring case).
+pub fn is_known_type_selector(name: &str) -> bool {
+  lookup(HTML_TYPE_SELECTORS, name)
+    || SVG_TYPE_SELECTORS.binary_search(&name).is_ok()
+    || lookup(MATHML_TAG_NAMES, name)
+}
+
 /// Whether `name` is a standard HTML element name.
 pub fn is_known_html_element(name: &str) -> bool {
   lookup(KNOWN_HTML_ELEMENTS, name)
@@ -32,112 +45,7 @@ pub fn is_experimental_html_element(name: &str) -> bool {
   lookup(EXPERIMENTAL_HTML_ELEMENTS, name)
 }
 
-/// Pseudo-classes, without the leading colon.
-static KNOWN_PSEUDO_CLASSES: &[&str] = &[
-  "active",
-  "active-view-transition",
-  "active-view-transition-type",
-  "any-link",
-  "autofill",
-  "buffering",
-  "checked",
-  "current",
-  "default",
-  "defined",
-  "dir",
-  "disabled",
-  "empty",
-  "enabled",
-  "first-child",
-  "first-of-type",
-  "focus",
-  "focus-visible",
-  "focus-within",
-  "fullscreen",
-  "future",
-  "has",
-  "has-slotted",
-  "heading",
-  "host",
-  "host-context",
-  "hover",
-  "in-range",
-  "indeterminate",
-  "invalid",
-  "is",
-  "lang",
-  "last-child",
-  "last-of-type",
-  "left",
-  "link",
-  "local-link",
-  "low-value",
-  "matches",
-  "modal",
-  "muted",
-  "not",
-  "nth-child",
-  "nth-last-child",
-  "nth-last-of-type",
-  "nth-of-type",
-  "only-child",
-  "only-of-type",
-  "open",
-  "optional",
-  "out-of-range",
-  "past",
-  "paused",
-  "picture-in-picture",
-  "placeholder-shown",
-  "playing",
-  "popover-open",
-  "read-only",
-  "read-write",
-  "required",
-  "right",
-  "root",
-  "scope",
-  "seeking",
-  "stalled",
-  "state",
-  "suboptimal-value",
-  "target",
-  "unchecked",
-  "user-error",
-  "user-invalid",
-  "user-valid",
-  "valid",
-  "visited",
-  "volume-locked",
-  "where",
-];
 
-/// Pseudo-elements, without the leading `::`.
-static KNOWN_PSEUDO_ELEMENTS: &[&str] = &[
-  "after",
-  "backdrop",
-  "before",
-  "content",
-  "cue",
-  "details-content",
-  "file-selector-button",
-  "first-letter",
-  "first-line",
-  "grammar-error",
-  "highlight",
-  "marker",
-  "part",
-  "placeholder",
-  "selection",
-  "slotted",
-  "spelling-error",
-  "target-text",
-  "view-transition",
-  "view-transition-group",
-  "view-transition-image-pair",
-  "view-transition-new",
-  "view-transition-old",
-];
 
 static KNOWN_HTML_ELEMENTS: &[&str] = &[
   "a",
@@ -424,8 +332,6 @@ mod tests {
 
   #[test]
   fn tables_are_sorted() {
-    assert_sorted(KNOWN_PSEUDO_CLASSES, "KNOWN_PSEUDO_CLASSES");
-    assert_sorted(KNOWN_PSEUDO_ELEMENTS, "KNOWN_PSEUDO_ELEMENTS");
     assert_sorted(KNOWN_HTML_ELEMENTS, "KNOWN_HTML_ELEMENTS");
     assert_sorted(EXPERIMENTAL_HTML_ELEMENTS, "EXPERIMENTAL_HTML_ELEMENTS");
   }

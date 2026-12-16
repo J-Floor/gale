@@ -68,7 +68,7 @@ impl Check for AtRuleNoVendorPrefixCheck {
       diags.push(
         Diagnostic::new(
           NAME,
-          format!("Unexpected vendor-prefixed at-rule \"@{name}\""),
+          format!("Vendor-prefixed at-rule \"@{name}\""),
         )
         .span(word)
         .fix(Fix::new(

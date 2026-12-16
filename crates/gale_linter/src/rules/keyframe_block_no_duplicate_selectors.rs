@@ -62,7 +62,7 @@ impl Check for KeyframeBlockNoDuplicateSelectorsCheck {
             diagnostics.push(
               Diagnostic::new(
                 NAME,
-                format!("Unexpected duplicate keyframe selector \"{selector}\""),
+                format!("Duplicate keyframe selector \"{selector}\""),
               )
               .span(Span::from_range(index, index + selector.len())),
             );
@@ -95,7 +95,7 @@ mod tests {
       assert_eq!(diags.len(), 1, "{syntax:?}");
       assert_eq!(
         diags[0].message,
-        "Unexpected duplicate keyframe selector \"from\""
+        "Duplicate keyframe selector \"from\""
       );
       assert_eq!(diags[0].span, Span::new(58, 4));
     }
@@ -124,8 +124,8 @@ mod tests {
     assert_eq!(
       found,
       [
-        ("Unexpected duplicate keyframe selector \"50%\"", "50%"),
-        ("Unexpected duplicate keyframe selector \"from\"", "from"),
+        ("Duplicate keyframe selector \"50%\"", "50%"),
+        ("Duplicate keyframe selector \"from\"", "from"),
       ]
     );
     assert_eq!(diags[0].span.offset, source.rfind("50%").unwrap());

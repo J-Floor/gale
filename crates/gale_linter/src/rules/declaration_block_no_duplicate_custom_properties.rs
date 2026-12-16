@@ -64,7 +64,7 @@ impl Check for DeclarationBlockNoDuplicateCustomPropertiesCheck {
           diagnostics.push(
             Diagnostic::new(
               NAME,
-              format!("Unexpected duplicate custom property \"{prop}\""),
+              format!("Duplicate custom property \"{prop}\""),
             )
             .span(decl.span()),
           );
@@ -106,7 +106,7 @@ mod tests {
     assert_eq!(
       check(source, Syntax::Css, None),
       [(
-        "Unexpected duplicate custom property \"--color-primary\"".to_string(),
+        "Duplicate custom property \"--color-primary\"".to_string(),
         "--color-primary: green;"
       )]
     );

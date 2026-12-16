@@ -184,7 +184,7 @@ impl LengthZeroNoUnitCheck {
     // The fix keeps the number, without the leading `.` of `.0`.
     let fixed = number.strip_prefix('.').unwrap_or(number);
     diags.push(
-      Diagnostic::new(NAME, "Unexpected unit")
+      Diagnostic::new(NAME, "Disallowed unit")
         .span(Span::from_range(index, index + unit.len()))
         .fix(Fix::new(
           "Remove the unit",
