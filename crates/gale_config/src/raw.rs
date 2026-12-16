@@ -122,6 +122,9 @@ pub(crate) struct ConfigFile {
   /// Stylelint's `cacheStrategy` option.
   #[serde(default)]
   pub cache_strategy: Option<String>,
+  /// Any keys Gale does not recognise; warned about (and refused under `--strict-config`).
+  #[serde(flatten)]
+  pub unknown: HashMap<String, serde_json::Value>,
 }
 
 /// A single override entry as it appears in the config file.
@@ -148,6 +151,9 @@ pub(crate) struct ConfigOverride {
   /// skipped gracefully.
   #[serde(default)]
   pub custom_syntax: Option<serde_json::Value>,
+  /// Any override keys Gale does not recognise; warned about (and refused under `--strict-config`).
+  #[serde(flatten)]
+  pub unknown: HashMap<String, serde_json::Value>,
 }
 
 /// A serde-friendly enum matching Stylelint's flexible rule value format.

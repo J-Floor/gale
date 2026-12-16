@@ -65,6 +65,7 @@ impl Inherited {
 
   /// The settings `config` itself writes.
   fn of(config: &ConfigFile) -> Self {
+    crate::resolve::warn_unknown_keys(&config.unknown);
     let mut ignore_files = config.ignore_patterns.clone().unwrap_or_default();
     ignore_files.extend(config.ignore_files.clone().unwrap_or_default());
     Self {
