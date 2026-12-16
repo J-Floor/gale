@@ -147,7 +147,7 @@ impl CommentMatcher {
 /// or `enable` command.
 fn is_configuration_comment(text: &str) -> bool {
   let command = text.split(char::is_whitespace).next().unwrap_or("");
-  ["stylelint", "gale"].iter().any(|prefix| {
+  crate::disables::prefixes().iter().any(|prefix| {
     command.strip_prefix(prefix).is_some_and(|rest| {
       matches!(
         rest,

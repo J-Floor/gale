@@ -60,9 +60,6 @@ fn function_message(name: &str) -> &'static str {
     "opacify" => {
       "Expected color.adjust($color, $alpha: -$amount) instead of opacify($color, $amount)"
     }
-    "saturate" => {
-      "Expected color.adjust($color, $saturation: $amount) instead of saturate($color, $amount)"
-    }
     "transparentize" => {
       "Expected color.adjust($color, $alpha: -$amount) instead of transparentize($color, $amount)"
     }
@@ -185,7 +182,6 @@ fn is_deprecated_global(name: &str) -> bool {
       | "quote"
       | "random"
       | "red"
-      | "saturate"
       | "saturation"
       | "scale-color"
       | "selector-append"
@@ -260,6 +256,10 @@ fn scan_value_for_global_functions(
       i += 1;
       continue;
     }
+    if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+      i = value[i + 2..].find("*/").map_or(len, |end| i + 2 + end + 2);
+      continue;
+    }
 
     // Skip non-alpha/hyphen
     if !bytes[i].is_ascii_alphabetic() && bytes[i] != b'-' {
@@ -287,6 +287,14 @@ fn scan_value_for_global_functions(
 
     i += 1;
   }
+}
+
+/// A deprecated global function call, where Stylelint reports it and, for a
+/// declaration, where the source holds the name.
+struct Call {
+  name: String,
+  span: Span,
+  fix_offset: Option<usize>,
 }
 
 /// How a file loads a built-in module with `@use "sass:<module>"`.
@@ -415,15 +423,39 @@ impl Check for ScssNoGlobalFunctionNamesCheck {
       return vec![];
     }
 
-    // Every declaration's value, as written (comments included), so that
-    // offsets into it are offsets into the source.
-    let mut calls = Vec::new();
-    for decl in tree.walk_decls() {
-      let value_start = decl.value_start();
-      let value = decl.written_value();
-      scan_value_for_global_functions(value, value_start, &mut calls);
+    // Stylelint-scss reads `decl.value` and `atRule.raws.params.raw`. Only a
+    // declaration's call can be fixed: it is renamed where the source has it,
+    // which is known when the value as written holds the same calls.
+    let mut calls: Vec<Call> = Vec::new();
+    for node in tree.walk() {
+      if let Some(decl) = node.as_decl() {
+        let mut found = Vec::new();
+        scan_value_for_global_functions(decl.value(), 0, &mut found);
+        let mut written = Vec::new();
+        scan_value_for_global_functions(decl.written_value(), decl.value_start(), &mut written);
+        let same = found.len() == written.len()
+          && found.iter().zip(&written).all(|(a, b)| a.0 == b.0);
+        for (index, (name, _)) in found.into_iter().enumerate() {
+          let fix_offset = same.then(|| written[index].1);
+          calls.push(Call {
+            span: node.word_span(&name),
+            name,
+            fix_offset,
+          });
+        }
+      } else if let Some(at) = node.as_at_rule() {
+        let params = at.raw_params();
+        let mut found = Vec::new();
+        scan_value_for_global_functions(&params, 0, &mut found);
+        for (name, _) in found {
+          calls.push(Call {
+            span: node.word_span(&name),
+            name,
+            fix_offset: None,
+          });
+        }
+      }
     }
-    calls.sort_by_key(|(_, offset)| *offset);
 
     // Fixes are computed against SCSS; `--fix` leaves `.sass` files alone.
     let fixable = matches!(ctx.syntax, Syntax::Scss);
@@ -431,8 +463,9 @@ impl Check for ScssNoGlobalFunctionNamesCheck {
     let needs_load =
       |module: &str| !loads.modules.contains_key(module) && !loads.namespaces.contains(module);
     let mut missing: Vec<&'static str> = Vec::new();
-    for (name, _) in &calls {
-      if let Some((module, _)) = module_replacement(name)
+    for Call { name, fix_offset, .. } in &calls {
+      if fix_offset.is_some()
+        && let Some((module, _)) = module_replacement(name)
         && needs_load(module)
         && !missing.contains(&module)
       {
@@ -443,12 +476,16 @@ impl Check for ScssNoGlobalFunctionNamesCheck {
 
     calls
       .iter()
-      .map(|(name, offset)| {
-        let span = Span::new(*offset, name.len());
-        let diag = Diagnostic::new(NAME, function_message(name).to_string()).span(span);
-        let Some((module, member)) = module_replacement(name).filter(|_| fixable) else {
+      .map(|call| {
+        let name = &call.name;
+        let diag = Diagnostic::new(NAME, function_message(name).to_string()).span(call.span);
+        let Some(offset) = call.fix_offset.filter(|_| fixable) else {
           return diag;
         };
+        let Some((module, member)) = module_replacement(name) else {
+          return diag;
+        };
+        let span = Span::new(offset, name.len());
         let namespace = match loads.modules.get(module) {
           Some(Namespace::Named(namespace)) => namespace.as_str(),
           Some(Namespace::Star) => return diag,

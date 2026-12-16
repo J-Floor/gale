@@ -51,6 +51,9 @@ impl Check for ValueNoVendorPrefixCheck {
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     for decl in tree.walk_decls() {
+      if !decl.is_standard_syntax() {
+        continue;
+      }
       let raw = decl.raw_value();
       let value: &str = &raw;
       let fixable = decl.value_fixable();

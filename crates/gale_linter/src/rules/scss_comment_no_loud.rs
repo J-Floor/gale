@@ -52,11 +52,11 @@ impl Check for ScssCommentNoLoudCheck {
       // regular loud comments but tooling directives that must use /* */
       // syntax.
       let inner = comment.text();
-      if inner.starts_with("stylelint-disable")
-        || inner.starts_with("stylelint-enable")
-        || inner.starts_with("gale-disable")
-        || inner.starts_with("gale-enable")
-      {
+      if crate::disables::prefixes().iter().any(|prefix| {
+        inner.strip_prefix(prefix).is_some_and(|rest| {
+          rest.starts_with("-disable") || rest.starts_with("-enable")
+        })
+      }) {
         continue;
       }
       diags.push(

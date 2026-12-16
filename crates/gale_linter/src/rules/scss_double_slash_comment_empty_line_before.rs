@@ -508,10 +508,11 @@ fn forward_scan_for_opening_brace(source: &str, offset: usize, len: usize) -> bo
 /// Whether the comment is a `stylelint-`/`gale-` disable or enable directive.
 fn is_stylelint_command(comment_text: &str) -> bool {
   let trimmed = comment_text.trim();
-  trimmed.starts_with("stylelint-disable")
-    || trimmed.starts_with("stylelint-enable")
-    || trimmed.starts_with("gale-disable")
-    || trimmed.starts_with("gale-enable")
+  crate::disables::prefixes().iter().any(|prefix| {
+    trimmed
+      .strip_prefix(prefix)
+      .is_some_and(|rest| rest.starts_with("-disable") || rest.starts_with("-enable"))
+  })
 }
 
 #[cfg(test)]

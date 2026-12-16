@@ -73,6 +73,8 @@ enum Required {
   StringValued,
   /// All of them.
   All,
+  /// Anything that reads as a variable, assigned here or not.
+  AnyVariable,
 }
 
 impl Check for ScssDollarVariableNoMissingInterpolationCheck {
@@ -80,20 +82,20 @@ impl Check for ScssDollarVariableNoMissingInterpolationCheck {
   /// needs it interpolated.
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
     let variables = Variables::collect(tree);
-    if variables.all.is_empty() {
-      return Vec::new();
-    }
     let mut diags = Vec::new();
 
     for (i, node) in tree.nodes.iter().enumerate() {
       let (required, value, value_index) = match node.kind {
-        NodeKind::Decl if CUSTOM_IDENT_PROPERTIES.contains(&node.name.as_str()) => (
-          Required::StringValued,
+        // Imported variables are not in `all`, so custom properties are
+        // checked even when the file assigns none.
+        NodeKind::Decl if node.name.starts_with("--") => (
+          Required::AnyVariable,
           &node.value,
           tree.declaration_value_index(node),
         ),
-        NodeKind::Decl if node.name.starts_with("--") => (
-          Required::All,
+        _ if variables.all.is_empty() => continue,
+        NodeKind::Decl if CUSTOM_IDENT_PROPERTIES.contains(&node.name.as_str()) => (
+          Required::StringValued,
           &node.value,
           tree.declaration_value_index(node),
         ),
@@ -178,6 +180,7 @@ impl<'t> Variables<'t> {
     match required {
       Required::StringValued => self.string_valued.contains(&name),
       Required::All => self.all.contains(&name),
+      Required::AnyVariable => is_dollar_var(name),
     }
   }
 }
