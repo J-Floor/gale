@@ -11,11 +11,28 @@ use crate::{
   Severity,
 };
 
+/// Report any unrecognised config keys (ignoring `$schema`, which editors use
+/// for JSON schema validation).  Under `--strict-config` each becomes an exit-78 failure.
+pub(crate) fn warn_unknown_keys(unknown: &HashMap<String, serde_json::Value>) {
+  let mut keys: Vec<&str> = unknown
+    .keys()
+    .map(String::as_str)
+    .filter(|k| *k != "$schema")
+    .collect();
+  keys.sort_unstable();
+  for key in keys {
+    crate::strict::warn(format!(
+      "warning: unknown or unsupported config key \"{key}\" will be ignored"
+    ));
+  }
+}
+
 /// Convert a raw [`ConfigFile`] into the resolved [`GaleConfig`].
 ///
 /// `base_dir` is used when resolving `extends` that reference npm packages or
 /// relative paths.
 pub(crate) fn resolve_raw(raw: ConfigFile, base_dir: &Path) -> GaleConfig {
+  warn_unknown_keys(&raw.unknown);
   // 1. Start with rules from extended presets / npm configs (in order).
   //    Also collect any overrides defined in extended configs.
   let mut rules: HashMap<String, RuleConfig> = HashMap::new();
@@ -183,6 +200,7 @@ const MAX_OVERRIDE_NESTING: usize = 8;
 /// an entry becomes three steps with Stylelint's precedence: the extended
 /// rules, then the extended configs' overrides, then the entry's own rules.
 fn resolve_override(ov: ConfigOverride, base_dir: &Path, depth: usize) -> Vec<ResolvedOverride> {
+  warn_unknown_keys(&ov.unknown);
   let file_patterns = ov.files.unwrap_or_default();
   if file_patterns.is_empty() {
     return Vec::new();
