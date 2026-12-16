@@ -4,6 +4,8 @@ use gale_diagnostics::{LintResult, SourceLineIndex};
 use owo_colors::OwoColorize;
 use serde::{Deserialize, Serialize};
 
+mod rule_metadata_generated;
+
 // ---------------------------------------------------------------------------
 // Formatter trait
 // ---------------------------------------------------------------------------
@@ -382,6 +384,80 @@ impl Formatter for JsonFormatter {
 }
 
 // ---------------------------------------------------------------------------
+// GithubFormatter
+// ---------------------------------------------------------------------------
+
+/// GitHub Actions workflow commands, as `@csstools/stylelint-formatter-github`
+/// prints them: one `::<severity> file=...` line per warning, in line and
+/// column order, with the rule's `[maybe fixable]` / `[deprecated]` marks and
+/// documentation link after the message.
+pub struct GithubFormatter;
+
+/// `(url, fixable, deprecated)` of a rule, from [`rule_metadata_generated`].
+fn rule_metadata(rule: &str) -> Option<(&'static str, bool, bool)> {
+  rule_metadata_generated::RULE_METADATA
+    .binary_search_by_key(&rule, |entry| entry.0)
+    .ok()
+    .map(|index| {
+      let (_, url, fixable, deprecated) = rule_metadata_generated::RULE_METADATA[index];
+      (url, fixable, deprecated)
+    })
+}
+
+/// The annotation text: the message, then `[maybe fixable, deprecated]` and
+/// ` - url` when the rule has metadata.
+fn github_message(text: &str, rule: &str) -> String {
+  let Some((url, fixable, deprecated)) = rule_metadata(rule) else {
+    return text.to_string();
+  };
+  let marks: Vec<&str> = [fixable.then_some("maybe fixable"), deprecated.then_some("deprecated")]
+    .into_iter()
+    .flatten()
+    .collect();
+  let marks = if marks.is_empty() { String::new() } else { format!(" [{}]", marks.join(", ")) };
+  let link = if url.is_empty() { String::new() } else { format!(" - {url}") };
+  format!("{text}{marks}{link}")
+}
+
+impl Formatter for GithubFormatter {
+  /// Emits one workflow command per warning, then a trailing newline when
+  /// there was any.
+  fn format(&self, results: &[StylelintResult]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for result in results {
+      let mut warnings: Vec<StylelintWarning> = result.warnings.clone();
+      for error in &result.parse_errors {
+        let text = error.get("text").and_then(|v| v.as_str()).unwrap_or("");
+        let kind = error.get("stylelintType").and_then(|v| v.as_str()).unwrap_or("");
+        warnings.push(StylelintWarning {
+          line: error.get("line").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
+          column: error.get("column").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
+          rule: kind.to_string(),
+          severity: "error".to_string(),
+          text: format!("{text} ({kind})"),
+          ..StylelintWarning::default()
+        });
+      }
+      // A warning with no position comes first; the sort is stable.
+      warnings.sort_by_key(|warning| (warning.line != 0, warning.line, warning.column));
+      for warning in warnings {
+        let message = github_message(&warning.text, &warning.rule);
+        let severity = if warning.severity.is_empty() { "error" } else { warning.severity.as_str() };
+        let location = format!("file={},line={},col={}", result.source, warning.line, warning.column);
+        lines.push(match (warning.end_line, warning.end_column) {
+          (Some(end_line), Some(end_column)) => format!(
+            "::{severity} {location},endLine={end_line},endColumn={end_column},title=Stylelint problem::{message}"
+          ),
+          _ => format!("::{severity} {location},title=Stylelint problem::{message}"),
+        });
+      }
+    }
+    lines.push(String::new());
+    lines.join("\n")
+  }
+}
+
+// ---------------------------------------------------------------------------
 // CompactFormatter
 // ---------------------------------------------------------------------------
 
@@ -666,7 +742,7 @@ pub fn strip_ansi(input: &str) -> String {
 
 /// Every formatter name `--formatter` accepts.
 pub const FORMATTER_NAMES: &[&str] = &[
-  "text", "string", "json", "compact", "verbose", "tap", "unix", "agent",
+  "text", "string", "json", "compact", "verbose", "tap", "unix", "agent", "github",
 ];
 
 /// Create a formatter by name, choosing whether `text` and `verbose` colour
@@ -682,6 +758,7 @@ pub fn create_formatter_with_color(format_type: &str, color: bool) -> Box<dyn Fo
     "compact" => Box::new(CompactFormatter),
     "unix" => Box::new(UnixFormatter),
     "agent" => Box::new(AgentFormatter),
+    "github" => Box::new(GithubFormatter),
     "tap" => Box::new(TapFormatter),
     "verbose" => Box::new(VerboseFormatter { color }),
     _ => Box::new(TextFormatter { color }),
