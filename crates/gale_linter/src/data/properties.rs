@@ -25,7 +25,6 @@ pub fn is_known_property_for(name: &str, stylelint_major: u32) -> bool {
     }
 }
 
-
 static KNOWN_PROPERTIES: &[&str] = &[
   "accelerator",
   "accent-color",
@@ -1000,7 +999,12 @@ mod tests {
       ("STYLELINT_16_PROPERTIES", STYLELINT_16_PROPERTIES),
     ] {
       for window in table.windows(2) {
-        assert!(window[0] < window[1], "{name}: '{}' should come before '{}'", window[0], window[1]);
+        assert!(
+          window[0] < window[1],
+          "{name}: '{}' should come before '{}'",
+          window[0],
+          window[1]
+        );
       }
     }
   }

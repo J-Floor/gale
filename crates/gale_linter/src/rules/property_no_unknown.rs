@@ -2,10 +2,10 @@ use gale_css_parser::postcss_tree::{NodeRef, PostcssTree};
 use gale_diagnostics::{Diagnostic, Span};
 
 use crate::data::is_known_property;
-use crate::standard_syntax::is_standard_syntax_property;
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+use crate::standard_syntax::is_standard_syntax_property;
 
 /// Pattern matcher for ignoreProperties — supports plain strings and regex-like "/pattern/".
 enum PropertyMatcher {
@@ -49,9 +49,10 @@ const NESTING_SUPPORTED_AT_RULES: &[&str] = &[
 
 /// Stylelint's `isDescriptorDeclaration`.
 fn is_descriptor_declaration(node: NodeRef) -> bool {
-  node.ancestors().filter_map(NodeRef::as_at_rule).any(|at| {
-    !NESTING_SUPPORTED_AT_RULES.contains(&at.name().to_ascii_lowercase().as_str())
-  })
+  node
+    .ancestors()
+    .filter_map(NodeRef::as_at_rule)
+    .any(|at| !NESTING_SUPPORTED_AT_RULES.contains(&at.name().to_ascii_lowercase().as_str()))
 }
 
 /// postcss's `vendor.prefix`: a leading `-name-`.
@@ -59,7 +60,10 @@ fn has_vendor_prefix(prop: &str) -> bool {
   let Some(rest) = prop.strip_prefix('-') else {
     return false;
   };
-  let name = rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
+  let name = rest
+    .bytes()
+    .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+    .count();
   name > 0 && rest.as_bytes().get(name) == Some(&b'-')
 }
 
@@ -207,12 +211,12 @@ mod tests {
   }
 
   #[test]
-  fn reads_only_the_declarations_of_style_rules() {
+  fn skips_descriptor_declarations_in_at_rules() {
     let rule = configured(&PropertyNoUnknown, None);
-    let source = "@keyframes k { to { colr: red; } }\n@font-face { colr: x; }";
+    let source = "@keyframes k { to { colr: red; } }\n@font-face { colr: x; }\n@media screen { a { colr: red; } }";
     let d = rule.check_source(&ctx_with_source(source));
     assert_eq!(d.len(), 1);
-    assert_eq!(d[0].span.offset, 20);
+    assert_eq!(d[0].span.offset, source.rfind("colr").unwrap());
   }
 
   #[test]
@@ -244,11 +248,17 @@ mod tests {
     use crate::testing::invalid_options;
     let valid = serde_json::json!([true, {
       "ignoreProperties": ["/^mso-/"],
-      "checkPrefixed": true,
+      "checkPrefixed": false,
       "ignoreSelectors": [":export"],
       "ignoreAtRules": ["/^my-/"]
     }]);
     assert!(invalid_options(NAME, valid).is_empty());
+    assert_eq!(
+      invalid_options(NAME, serde_json::json!([true, { "checkPrefixed": true }])),
+      [
+        "Unsupported option \"checkPrefixed\" for rule \"property-no-unknown\": Gale does not implement it"
+      ]
+    );
     assert_eq!(
       invalid_options(NAME, serde_json::json!([true, { "checkPrefixed": "yes" }])),
       ["Invalid value \"yes\" for option \"checkPrefixed\" of rule \"property-no-unknown\""]

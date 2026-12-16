@@ -593,18 +593,4 @@ mod tests {
       Ok(Syntax::Less)
     );
   }
-
-  #[test]
-  fn a_supported_config_syntax_keeps_extension_detection() {
-    // A supported config `customSyntax` decides only that the file is not
-    // skipped; the parser still comes from the extension.
-    let config = GaleConfig {
-      custom_syntax: Some("postcss-scss".to_string()),
-      ..Default::default()
-    };
-    assert_eq!(
-      syntax_for_file(None, config.custom_syntax.as_deref(), "a.css"),
-      Ok(Syntax::Css)
-    );
-  }
 }

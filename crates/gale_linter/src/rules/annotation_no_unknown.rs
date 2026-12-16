@@ -66,7 +66,7 @@ impl Check for AnnotationNoUnknownCheck {
             diags.push(
               Diagnostic::new(
                 NAME,
-                format!("Unexpected unknown annotation \"/* {prefix}{command} */\""),
+                format!("Unexpected unknown annotation \"/* {prefix}-{command} */\""),
               )
               .span(comment.span()),
             );

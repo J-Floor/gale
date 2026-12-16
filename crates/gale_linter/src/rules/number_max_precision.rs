@@ -2,7 +2,9 @@ use gale_css_parser::postcss_tree::PostcssTree;
 use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
-use crate::options::{Accept, InvalidOption, Matchers, Setting, is_object_of_non_negative_integers};
+use crate::options::{
+  Accept, InvalidOption, Matchers, Setting, is_object_of_non_negative_integers,
+};
 use crate::rule::{Check, RuleContext, declare_rule};
 
 const NAME: &str = "number-max-precision";
@@ -98,7 +100,10 @@ impl NumberMaxPrecisionCheck {
             stack.pop();
           }
         }
-        Token::Number { unit_len, is_percent } => {
+        Token::Number {
+          unit_len,
+          is_percent,
+        } => {
           let Some(precision) = stack.last().copied().flatten() else {
             continue;
           };
@@ -162,7 +167,10 @@ impl Check for NumberMaxPrecisionCheck {
 /// (Stylelint's `/\d*\.(\d+)/` on the raw token).
 fn decimals_of(raw: &str) -> Option<usize> {
   let dot = raw.find('.')?;
-  let digits = raw[dot + 1..].bytes().take_while(u8::is_ascii_digit).count();
+  let digits = raw[dot + 1..]
+    .bytes()
+    .take_while(u8::is_ascii_digit)
+    .count();
   (digits > 0).then_some(digits)
 }
 
@@ -172,7 +180,10 @@ fn js_to_fixed(value: f64, places: usize) -> String {
   let exact = format!("{:.60}", value.abs());
   let (whole, fraction) = exact.split_once('.').unwrap_or((&exact, ""));
   let mut digits: Vec<u8> = whole.bytes().chain(fraction.bytes().take(places)).collect();
-  let round_up = fraction.as_bytes().get(places).is_some_and(|digit| *digit >= b'5');
+  let round_up = fraction
+    .as_bytes()
+    .get(places)
+    .is_some_and(|digit| *digit >= b'5');
   if round_up {
     let mut i = digits.len();
     loop {
@@ -210,7 +221,10 @@ enum Token<'t> {
   /// `)` or `]` or `}`.
   Close,
   /// A number, dimension or percentage; `unit_len` bytes of unit follow the number.
-  Number { unit_len: usize, is_percent: bool },
+  Number {
+    unit_len: usize,
+    is_percent: bool,
+  },
   Other,
 }
 
@@ -285,8 +299,10 @@ fn tokenize(text: &str) -> Vec<Spanned<'_>> {
       i += c.len_utf8();
       continue;
     }
-    if rest.starts_with("/*") {
-      i = rest[2..].find("*/").map_or(text.len(), |end| i + 2 + end + 2);
+    if let Some(after_open) = rest.strip_prefix("/*") {
+      i = after_open
+        .find("*/")
+        .map_or(text.len(), |end| i + 2 + end + 2);
       continue;
     }
     if c == '"' || c == '\'' {
@@ -358,7 +374,9 @@ fn tokenize(text: &str) -> Vec<Spanned<'_>> {
           let after = text[end + 1..].trim_start();
           if !after.starts_with(['"', '\'']) {
             // An unquoted url is one token.
-            let close = text[end + 1..].find(')').map_or(text.len(), |p| end + 1 + p + 1);
+            let close = text[end + 1..]
+              .find(')')
+              .map_or(text.len(), |p| end + 1 + p + 1);
             i = close;
             continue;
           }
@@ -374,7 +392,12 @@ fn tokenize(text: &str) -> Vec<Spanned<'_>> {
       }
       continue;
     }
-    if (c == '#' || c == '@') && rest[1..].chars().next().is_some_and(|n| is_name_char(n) || n == '\\') {
+    if (c == '#' || c == '@')
+      && rest[1..]
+        .chars()
+        .next()
+        .is_some_and(|n| is_name_char(n) || n == '\\')
+    {
       i = consume_name(text, i + 1);
       continue;
     }
@@ -428,11 +451,11 @@ mod tests {
   }
 
   #[test]
-  fn checks_only_style_rule_declarations() {
+  fn checks_declarations_in_at_rules_and_style_rules() {
     let css = "@font-face { size-adjust: 1.123456%; }\n\
       a { @media print { top: 1.123456px; } b { top: 1.123456px; } }";
     let d = lint(NAME, json!(4), css, Syntax::Css);
-    assert_eq!(d.len(), 1);
+    assert_eq!(d.len(), 3);
   }
 
   #[test]

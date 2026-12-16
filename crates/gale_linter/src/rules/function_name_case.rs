@@ -2,10 +2,10 @@ use gale_css_parser::postcss_tree::PostcssTree;
 use gale_css_parser::value_parser;
 use gale_diagnostics::{Diagnostic, Edit, Fix, Span};
 
-use crate::standard_syntax::{is_standard_syntax_function, is_standard_syntax_value};
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, LetterCase, Matchers, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
+use crate::standard_syntax::{is_standard_syntax_function, is_standard_syntax_value};
 
 const NAME: &str = "function-name-case";
 
