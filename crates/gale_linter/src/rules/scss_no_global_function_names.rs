@@ -433,8 +433,8 @@ impl Check for ScssNoGlobalFunctionNamesCheck {
         scan_value_for_global_functions(decl.value(), 0, &mut found);
         let mut written = Vec::new();
         scan_value_for_global_functions(decl.written_value(), decl.value_start(), &mut written);
-        let same = found.len() == written.len()
-          && found.iter().zip(&written).all(|(a, b)| a.0 == b.0);
+        let same =
+          found.len() == written.len() && found.iter().zip(&written).all(|(a, b)| a.0 == b.0);
         for (index, (name, _)) in found.into_iter().enumerate() {
           let fix_offset = same.then(|| written[index].1);
           calls.push(Call {
@@ -463,7 +463,10 @@ impl Check for ScssNoGlobalFunctionNamesCheck {
     let needs_load =
       |module: &str| !loads.modules.contains_key(module) && !loads.namespaces.contains(module);
     let mut missing: Vec<&'static str> = Vec::new();
-    for Call { name, fix_offset, .. } in &calls {
+    for Call {
+      name, fix_offset, ..
+    } in &calls
+    {
       if fix_offset.is_some()
         && let Some((module, _)) = module_replacement(name)
         && needs_load(module)

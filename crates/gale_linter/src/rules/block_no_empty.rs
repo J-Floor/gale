@@ -174,7 +174,9 @@ fn find_block_comment_end(bytes: &[u8], from: usize) -> Option<usize> {
 /// Check if comment text is any stylelint/gale directive (disable, enable, etc.).
 fn is_any_directive(text: &str) -> bool {
   for prefix in crate::disables::prefixes() {
-    if let Some(rest) = text.strip_prefix(prefix).and_then(|rest| rest.strip_prefix('-'))
+    if let Some(rest) = text
+      .strip_prefix(prefix)
+      .and_then(|rest| rest.strip_prefix('-'))
       && (rest.starts_with("disable") || rest.starts_with("enable"))
     {
       return true;
@@ -188,7 +190,10 @@ fn is_any_directive(text: &str) -> bool {
 /// `block-no-empty`).
 fn is_covering_disable(text: &str) -> bool {
   for prefix in crate::disables::prefixes() {
-    if let Some(rest) = text.strip_prefix(prefix).and_then(|rest| rest.strip_prefix('-')) {
+    if let Some(rest) = text
+      .strip_prefix(prefix)
+      .and_then(|rest| rest.strip_prefix('-'))
+    {
       // disable, disable-line, disable-next-line
       if let Some(after) = rest.strip_prefix("disable") {
         let after = after.strip_prefix("-next-line").or(Some(after));

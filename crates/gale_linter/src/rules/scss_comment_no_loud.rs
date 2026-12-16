@@ -53,9 +53,9 @@ impl Check for ScssCommentNoLoudCheck {
       // syntax.
       let inner = comment.text();
       if crate::disables::prefixes().iter().any(|prefix| {
-        inner.strip_prefix(prefix).is_some_and(|rest| {
-          rest.starts_with("-disable") || rest.starts_with("-enable")
-        })
+        inner
+          .strip_prefix(prefix)
+          .is_some_and(|rest| rest.starts_with("-disable") || rest.starts_with("-enable"))
       }) {
         continue;
       }
