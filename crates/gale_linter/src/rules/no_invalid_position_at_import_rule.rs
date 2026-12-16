@@ -1,6 +1,5 @@
-use gale_css_parser::Syntax;
 use gale_css_parser::postcss_tree::{PostcssTree, RuleRef};
-use gale_diagnostics::Diagnostic;
+use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Matchers, Setting};
@@ -49,10 +48,7 @@ impl Check for NoInvalidPositionAtImportRuleCheck {
   /// `@charset`, `@import`, a blockless `@layer` or one `ignoreAtRules`
   /// names, as Stylelint's walk does.  SCSS and Sass are skipped, where
   /// `@import` validly follows `@mixin`, `@function` and `@if`.
-  fn check(&self, tree: &PostcssTree, context: &RuleContext) -> Vec<Diagnostic> {
-    if matches!(context.syntax, Syntax::Scss | Syntax::Sass) {
-      return vec![];
-    }
+  fn check(&self, tree: &PostcssTree, _context: &RuleContext) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut invalid_position = false;
     for node in tree.walk() {
@@ -61,7 +57,10 @@ impl Check for NoInvalidPositionAtImportRuleCheck {
         if name == "import" {
           if invalid_position {
             diagnostics.push(
-              Diagnostic::new(NAME, "Unexpected @import after other statements").span(at.span()),
+              Diagnostic::new(NAME, "Invalid position for @import rule").span(Span::new(
+                at.span().offset,
+                at.span().length - usize::from(at.node().source_text().ends_with(';')),
+              )),
             );
           }
           continue;

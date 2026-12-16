@@ -56,8 +56,9 @@ impl Check for ScssAtRuleNoUnknownCheck {
       if !at.is_standard_syntax()
         || name.starts_with('-')
         || self.ignore_at_rules.matches(name)
-        || is_stylelint_at_keyword(name, ctx.syntax)
-        || is_known_at_rule_for_syntax(name, Syntax::Scss)
+        || is_stylelint_at_keyword(name, if ctx.syntax == Syntax::Less { Syntax::Less } else { Syntax::Css })
+        || (is_known_at_rule_for_syntax(name, Syntax::Scss) && name == name.to_ascii_lowercase())
+        || is_known_at_rule_for_syntax(&name.to_ascii_lowercase(), Syntax::Css)
       {
         continue;
       }

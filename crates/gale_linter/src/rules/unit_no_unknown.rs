@@ -196,7 +196,6 @@ fn extract_units_with_context(value: &str) -> Vec<UnitOccurrence> {
         continue;
       }
 
-      let number_start = i;
       while i < len && (chars[i].is_ascii_digit() || chars[i] == '.') {
         i += 1;
       }
@@ -220,7 +219,7 @@ fn extract_units_with_context(value: &str) -> Vec<UnitOccurrence> {
         if chars[i] == '%' {
           i += 1;
         } else {
-          while i < len && chars[i].is_ascii_alphabetic() {
+          while i < len && chars[i].is_ascii_alphanumeric() {
             i += 1;
           }
         }
@@ -252,7 +251,7 @@ fn extract_units_with_context(value: &str) -> Vec<UnitOccurrence> {
         results.push(UnitOccurrence {
           unit,
           function: func,
-          number_byte_offset: char_to_byte[number_start],
+          number_byte_offset: char_to_byte[unit_char_start],
           unit_byte_len: char_to_byte[i] - char_to_byte[unit_char_start],
         });
       }
@@ -381,7 +380,7 @@ fn check_value(
     diags.push(
       Diagnostic::new(
         rule_name,
-        format!("Unexpected unknown unit \"{}\"", occ.unit),
+        format!("Unknown unit \"{}\"", occ.unit),
       )
       .span(Span::new(abs_offset, occ.unit_byte_len)),
     );
@@ -620,7 +619,7 @@ mod tests {
     assert!(width("100dvh").is_empty());
     let d = configured_in(&UnitNoUnknown, None, older).check_source(&context(css, Syntax::Css));
     assert_eq!(d.len(), 1);
-    assert_eq!(d[0].message, "Unexpected unknown unit \"dvh\"");
+    assert_eq!(d[0].message, "Unknown unit \"dvh\"");
   }
 
   #[test]

@@ -1,5 +1,5 @@
 use gale_css_parser::postcss_tree::PostcssTree;
-use gale_diagnostics::Diagnostic;
+use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
@@ -122,9 +122,12 @@ impl Check for SyntaxStringNoInvalidCheck {
         continue;
       }
       let inner = &value[1..value.len() - 1];
-      if let Some(reason) = validate_syntax_string(inner) {
+      if validate_syntax_string(inner).is_some() {
+        let leading = decl.value().len() - decl.value().trim_start().len();
         diags.push(
-          Diagnostic::new(NAME, format!("Invalid syntax string: {reason}")).span(decl.span()),
+          Diagnostic::new(NAME, format!("Invalid syntax string \"{inner}\""))
+            .message_args([inner])
+            .span(Span::new(decl.value_start() + leading, value.len())),
         );
       }
     }

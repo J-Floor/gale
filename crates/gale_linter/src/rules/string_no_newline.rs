@@ -39,9 +39,38 @@ impl StringNoNewlineCheck {
 }
 
 impl Check for StringNoNewlineCheck {
-  /// Scans the source for strings holding an unescaped newline.
-  fn check(&self, _tree: &PostcssTree, ctx: &RuleContext) -> Vec<Diagnostic> {
-    scan_source_for_string_newlines(ctx.source, ctx.syntax)
+  /// Scans each declaration value, at-rule prelude and rule selector (the
+  /// units Stylelint tokenizes, one at a time) for strings holding an
+  /// unescaped newline.
+  fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for rule in tree.walk_rules() {
+      let selector = rule.raw_selector();
+      if selector.contains(['\n', '\r']) && rule.is_standard_syntax() {
+        scan(&selector, rule.selector_start(), &mut diagnostics);
+      }
+    }
+    for at_rule in tree.walk_at_rules() {
+      scan(&at_rule.raw_params(), at_rule.params_start(), &mut diagnostics);
+    }
+    for decl in tree.walk_decls() {
+      scan(&decl.raw_value(), decl.value_start(), &mut diagnostics);
+    }
+    diagnostics.sort_by_key(|diagnostic| diagnostic.span.offset);
+    diagnostics
+  }
+}
+
+/// Report the strings of `text` (which starts at `base` in the source) that
+/// run into a newline.
+fn scan(text: &str, base: usize, diagnostics: &mut Vec<Diagnostic>) {
+  if !text.contains(['\n', '\r']) {
+    return;
+  }
+  for diagnostic in scan_source_for_string_newlines(text, Syntax::Css) {
+    let mut diagnostic = diagnostic;
+    diagnostic.span.offset += base;
+    diagnostics.push(diagnostic);
   }
 }
 

@@ -59,7 +59,7 @@ impl Check for ScssAtRuleConditionalNoParenthesesCheck {
       let params = at.params();
       // PostCSS reads `@else if (...)` as `@else` with params `if (...)`.
       let condition = match at.name().to_ascii_lowercase().as_str() {
-        "if" | "elsif" | "while" => params,
+        "if" | "while" => params,
         "else" => match params.strip_prefix("if") {
           Some(rest) if rest.is_empty() || rest.starts_with([' ', '(']) => rest,
           _ => continue,
@@ -100,30 +100,10 @@ fn remove_first_if(params: &str) -> String {
   }
 }
 
-/// Check if the string is wrapped in matching outer parentheses.
-/// e.g., `($condition)` -> true, `($a) and ($b)` -> false, `$condition` -> false
+/// stylelint-scss's `outerParens`, `/^\(.*\)$/`: starts with `(` and ends
+/// with `)`; the parentheses need not match each other.
 fn is_wrapped_in_parens(s: &str) -> bool {
-  let bytes = s.as_bytes();
-  if bytes.is_empty() || bytes[0] != b'(' || bytes[bytes.len() - 1] != b')' {
-    return false;
-  }
-
-  // Check that the opening paren at index 0 matches the closing paren
-  // at the end, not some intermediate one.
-  let mut depth = 0;
-  for (i, &b) in bytes.iter().enumerate() {
-    match b {
-      b'(' => depth += 1,
-      b')' => {
-        depth -= 1;
-        if depth == 0 && i != bytes.len() - 1 {
-          return false;
-        }
-      }
-      _ => {}
-    }
-  }
-  depth == 0
+  s.starts_with('(') && s.ends_with(')')
 }
 
 #[cfg(test)]

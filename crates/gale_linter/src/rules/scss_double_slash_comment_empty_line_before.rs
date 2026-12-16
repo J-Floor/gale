@@ -295,7 +295,8 @@ fn is_preceded_by_slash_comment(source: &str, offset: usize) -> bool {
       if line_contains_slash_comment(trimmed) {
         return true;
       }
-      return false;
+      // A block comment is a comment too (`prev.type === "comment"`).
+      return trimmed.ends_with("*/");
     }
 
     // Line is blank — keep looking back

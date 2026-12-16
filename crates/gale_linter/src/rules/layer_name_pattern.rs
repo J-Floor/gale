@@ -1,4 +1,5 @@
 use gale_css_parser::postcss_tree::PostcssTree;
+use gale_css_parser::value_parser::{self, NodeKind, ValueNode};
 use gale_diagnostics::{Diagnostic, Span};
 
 use crate::lint_env::LintEnv;
@@ -46,56 +47,52 @@ impl LayerNamePatternCheck {
 }
 
 impl Check for LayerNamePatternCheck {
-  /// Flags `@layer` names that do not match the configured regex, validating
-  /// each segment of a dotted name separately and reporting at the segment.
+  /// Flags `@layer` names (and the names in `@import ... layer(...)`) that
+  /// do not match the configured regex, defaulting to kebab-case, each name
+  /// as a whole (a dotted name is one word) and at the name.
   fn check(&self, tree: &PostcssTree, _ctx: &RuleContext) -> Vec<Diagnostic> {
-    let pattern_str = self.pattern.source.as_str();
     let mut diags = Vec::new();
     for at in tree.walk_at_rules() {
-      if !at.name().eq_ignore_ascii_case("layer") {
-        continue;
-      }
       let params = at.raw_params();
       let base = at.params_start();
-      // Layer names can be comma-separated (`@layer reset, base, utilities`)
-      // and dotted (`base.utilities`): validate each segment.
-      for (segment, offset) in segments(&params) {
-        // A string is not a name (Stylelint only checks the words).
-        if segment.starts_with(['"', '\'']) || self.pattern.is_match(segment) {
-          continue;
-        }
-        diags.push(
-          Diagnostic::new(
-            NAME,
-            format!("Expected \"{segment}\" to match pattern \"{pattern_str}\""),
-          )
-          .span(Span::new(base + offset, segment.len()))
-          .message_args([segment, pattern_str]),
-        );
+      if at.name().eq_ignore_ascii_case("layer") && !params.is_empty() {
+        let parsed = value_parser::parse(&params);
+        value_parser::walk(&parsed, &mut |node| {
+          self.check_word(node, base, &mut diags);
+          true
+        });
+      } else if at.name().eq_ignore_ascii_case("import") && params.to_ascii_lowercase().contains("layer(") {
+        let parsed = value_parser::parse(&params);
+        value_parser::walk(&parsed, &mut |node| {
+          if node.is_function() && node.value.eq_ignore_ascii_case("layer") {
+            for child in &node.nodes {
+              self.check_word(child, base, &mut diags);
+            }
+          }
+          true
+        });
       }
     }
     diags
   }
 }
 
-/// The non-empty, trimmed segments of the layer names in `params`, each
-/// with its offset in `params`.
-fn segments(params: &str) -> Vec<(&str, usize)> {
-  let mut out = Vec::new();
-  let mut name_start = 0;
-  for name in params.split(',') {
-    let mut segment_start = name_start;
-    for segment in name.split('.') {
-      let trimmed = segment.trim();
-      if !trimmed.is_empty() {
-        let lead = segment.len() - segment.trim_start().len();
-        out.push((trimmed, segment_start + lead));
-      }
-      segment_start += segment.len() + 1;
+impl LayerNamePatternCheck {
+  /// Report `node` if it is a word that does not match the pattern.
+  fn check_word(&self, node: &ValueNode, base: usize, diags: &mut Vec<Diagnostic>) {
+    if node.kind != NodeKind::Word || self.pattern.is_match(node.value) {
+      return;
     }
-    name_start += name.len() + 1;
+    let pattern_str = self.pattern.source.as_str();
+    diags.push(
+      Diagnostic::new(
+        NAME,
+        format!("Expected \"{}\" to match pattern \"{pattern_str}\"", node.value),
+      )
+      .span(Span::new(base + node.source_index, node.value.len()))
+      .message_args([node.value, pattern_str]),
+    );
   }
-  out
 }
 
 #[cfg(test)]

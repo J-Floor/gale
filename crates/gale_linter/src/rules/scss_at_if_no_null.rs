@@ -47,19 +47,19 @@ impl Check for ScssAtIfNoNullCheck {
       if at.name() != "if" {
         continue;
       }
-      let params = at.params().to_ascii_lowercase();
-      // Stylelint's scss/at-if-no-null skips `!= null and ...` patterns —
-      // these are compound conditions where the null check is part of a
-      // larger boolean expression and removing it would change semantics.
-      if params.contains("!= null and ")
-        || !(params.contains("== null") || params.contains("!= null"))
-      {
+      let params = at.params();
+      // `x != null and ...` is a compound condition and passes.
+      if params.contains(" != null and ") {
         continue;
       }
-      diags.push(
-        Diagnostic::new(NAME, "Unexpected null comparison in @if condition")
-          .span(at.word_span(at.params())),
-      );
+      let message = if params.contains(" == null") {
+        "Expected @if not statement rather than @if statement == null"
+      } else if params.contains(" != null") {
+        "Expected @if statement rather than @if statement != null"
+      } else {
+        continue;
+      };
+      diags.push(Diagnostic::new(NAME, message).span(at.word_span(params)));
     }
     diags
   }

@@ -6,22 +6,6 @@ use crate::lint_env::LintEnv;
 use crate::options::{InvalidOption, Setting};
 use crate::rule::{Check, RuleContext, declare_rule};
 
-/// Returns `true` if `content` (the text after `//`) looks like a decorative
-/// separator — i.e. it consists entirely of a single repeated non-alphanumeric,
-/// non-whitespace character (e.g. `====`, `----`, `****`, `####`).
-fn is_separator_comment(content: &str) -> bool {
-  let mut chars = content.chars();
-  let first = match chars.next() {
-    Some(c) => c,
-    None => return false,
-  };
-  // The repeated character must not be alphanumeric or whitespace.
-  if first.is_alphanumeric() || first.is_whitespace() {
-    return false;
-  }
-  chars.all(|c| c == first)
-}
-
 const NAME: &str = "scss/double-slash-comment-whitespace-inside";
 
 declare_rule! {
@@ -79,28 +63,24 @@ impl Check for ScssDoubleSlashCommentWhitespaceInsideCheck {
       if !comment.is_inline() || comment.text().is_empty() {
         continue;
       }
-      // The text after `//`, as written.
+      // The text after `//`, as written: postcss-scss's `raws.left` (the
+      // whitespace) and `raws.text` (the rest).
       let content = comment.source_text().get(2..).unwrap_or("");
-
-      // Triple-slash comments (`///`) are SassDoc and should be ignored.
-      // `//!` comments are special directive comments and should be ignored.
-      // Comment separators like `//====`, `//----`, `//****`, `//####`, etc.
-      // If the content after `//` consists entirely of a single repeated
-      // non-alphanumeric, non-whitespace character, treat it as a separator.
-      if content.starts_with('/') || content.starts_with('!') || is_separator_comment(content) {
-        continue;
-      }
-
-      let starts_with_space = content.starts_with(' ') || content.starts_with('\t');
-
-      // Stylelint points to the character right after `//`, not to `//` itself.
-      let after_slashes = comment.start + 2;
+      let text = content.trim_start();
+      let left = &content[..content.len() - text.len()];
+      let slashes = text.bytes().take_while(|b| *b == b'/').count();
+      let after_slashes = &text[slashes..];
+      let spaced = after_slashes.is_empty() || after_slashes.starts_with(char::is_whitespace);
       let message = match self.expectation {
-        "always" if !starts_with_space => "Expected a space after //",
-        "never" if starts_with_space => "Unexpected space after //",
+        "never" if !left.is_empty() || (slashes > 0 && spaced && !after_slashes.is_empty()) => {
+          "Unexpected space after //"
+        }
+        "always" if left.is_empty() && !spaced => "Expected a space after //",
         _ => continue,
       };
-      diags.push(Diagnostic::new(NAME, message).span(Span::new(after_slashes, 1)));
+      // Stylelint points to the character after `//` and any further slashes.
+      let at = comment.start + 2 + slashes;
+      diags.push(Diagnostic::new(NAME, message).span(Span::new(at, 1)));
     }
     diags
   }
