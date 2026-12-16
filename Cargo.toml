@@ -67,8 +67,8 @@ name = "gale"
 path = "src/main.rs"
 
 [features]
-default = ["lsp"]
-# `gale --lsp`; a build without it carries no async runtime.
+default = []
+# `gale --lsp`; opt-in so the default CLI build carries no async runtime.
 lsp = ["gale_cli/lsp"]
 
 [dependencies]

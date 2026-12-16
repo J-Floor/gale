@@ -1,0 +1,138 @@
+# J-Floor fork: on a jos-v* tag, builds the lean Gale CLI binary (no LSP/tokio)
+# for five platforms with scripts/build-dist.sh, the script a consumer runs to
+# reproduce a build locally, and attaches the binaries, SHA256SUMS, the J-OS pin
+# rows (pin-rows.json) and build provenance attestations to a GitHub Release.
+# J-OS pins each binary by SHA-256 and checks it before running.
+name: native-dist
+
+permissions: {}
+
+on:
+  push:
+    tags: ["jos-v*"]
+
+jobs:
+  build:
+    name: build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            cross: false
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            cross: false
+          - platform: darwin-arm64
+            os: macos-15-intel
+            target: aarch64-apple-darwin
+            cross: true
+          - platform: darwin-x64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            cross: false
+          - platform: win32-x64
+            os: windows-2025
+            target: x86_64-pc-windows-msvc
+            cross: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version in rust-toolchain.toml, installed explicitly. No build
+      # cache: a release builds from the tagged source alone.
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update --target "${{ matrix.target }}"
+          rustup default "$channel"
+          rustc --version
+
+      - name: Build the binary
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RUST_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          scripts/build-dist.sh "$PLATFORM" dist | tee "dist/pin-row-$PLATFORM.json"
+
+      - name: Smoke test
+        if: ${{ !matrix.cross }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          asset=$(python3 -c 'import json; print(json.load(open("dist/pin-row-${{ matrix.platform }}.json"))["asset"])')
+          "dist/$asset" --version
+          set +e
+          "dist/$asset" --lsp
+          rc=$?
+          set -e
+          test "$rc" -eq 64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: Checksums and pin rows
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum gale-* | tee SHA256SUMS
+          python3 - <<'PY'
+          import glob, json
+          rows = {}
+          for path in sorted(glob.glob("pin-row-*.json")):
+              rows[path[len("pin-row-"):-len(".json")]] = json.load(open(path))
+          json.dump(rows, open("pin-rows.json", "w"), indent="\t")
+          PY
+          rm pin-row-*.json
+          cat pin-rows.json
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/gale-*
+            dist/SHA256SUMS
+            dist/pin-rows.json
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --notes "Lean Gale CLI binaries (without LSP/tokio) built from \`$SHA\` by scripts/build-dist.sh. Pin each platform's row from pin-rows.json."

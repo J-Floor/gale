@@ -7,7 +7,7 @@ publish.workspace = true
 description = "CLI frontend for the Gale CSS linter"
 
 [features]
-default = ["lsp"]
+default = []
 # The language server (`gale --lsp`) and the async runtime it needs.
 lsp = ["dep:gale_lsp", "dep:tokio"]
 
