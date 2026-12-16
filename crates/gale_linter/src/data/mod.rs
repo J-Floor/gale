@@ -4,6 +4,7 @@
 //! search.
 
 mod at_rules;
+mod caniuse_generated;
 mod colors;
 mod functions;
 mod properties;
@@ -23,6 +24,7 @@ pub use selectors::{
   is_known_pseudo_element, is_legacy_pseudo_element,
 };
 pub use shorthands::SHORTHANDS;
+pub use caniuse_generated::{AGENTS as CANIUSE_AGENTS, FEATURES as CANIUSE_FEATURES};
 pub use values::{CSS_WIDE_KEYWORDS, is_css_wide_keyword, is_generic_font_family, is_known_unit};
 
 /// Case-insensitive binary search over a sorted, lowercase table.

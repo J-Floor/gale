@@ -117,6 +117,7 @@ pub mod logical_css;
 pub mod plugin_browser_compat;
 pub mod scale_unlimited_declaration_strict_value;
 pub mod plugin_declaration_block_no_ignored_properties;
+pub mod plugin_no_unsupported_browser_features;
 pub mod plugin_no_low_performance_animation_properties;
 pub mod plugin_enforce_variable_for_property;
 pub mod plugin_no_unknown_custom_properties;
@@ -430,6 +431,7 @@ rules! {
   scale_unlimited_declaration_strict_value::ScaleUnlimitedDeclarationStrictValue,
   plugin_declaration_block_no_ignored_properties::PluginDeclarationBlockNoIgnoredProperties,
   plugin_no_low_performance_animation_properties::PluginNoLowPerformanceAnimationProperties,
+  plugin_no_unsupported_browser_features::PluginNoUnsupportedBrowserFeatures,
   plugin_enforce_variable_for_property::PluginEnforceVariableForProperty,
   plugin_no_unknown_custom_properties::PluginNoUnknownCustomProperties,
   plugin_no_unused_custom_properties::PluginNoUnusedCustomProperties,
