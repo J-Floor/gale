@@ -461,7 +461,7 @@ fn agent_versions(agent: &str) -> Option<&'static [&'static str]> {
 /// joined with commas or `or`.  Anything else (`defaults`, `last 2
 /// versions`, usage queries, `not ...`) needs browserslist's own data and is
 /// refused.
-fn resolve_queries(queries: &[String]) -> Result<Vec<Selected>, String> {
+pub(crate) fn resolve_queries(queries: &[String]) -> Result<Vec<Selected>, String> {
   let mut selected: Vec<Selected> = Vec::new();
   for text in queries {
     for query in text.split(',').flat_map(|part| part.split(" or ")) {
@@ -550,7 +550,7 @@ fn resolve_queries(queries: &[String]) -> Result<Vec<Selected>, String> {
 /// The queries browserslist would find for a file: the closest
 /// `browserslist` key of a `package.json`, `.browserslistrc` or
 /// `browserslist` file above it.
-fn config_queries(file_path: &str) -> Result<Vec<String>, String> {
+pub(crate) fn config_queries(file_path: &str) -> Result<Vec<String>, String> {
   let absolute = std::env::current_dir()
     .map(|cwd| cwd.join(file_path))
     .unwrap_or_else(|_| PathBuf::from(file_path));

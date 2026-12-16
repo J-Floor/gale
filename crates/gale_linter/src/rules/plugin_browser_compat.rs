@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use gale_css_parser::Syntax;
@@ -426,138 +426,46 @@ fn browserslist_cache() -> &'static std::sync::Mutex<HashMap<String, Vec<Browser
   BROWSERSLIST_CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
-/// Find the `browserslist` binary in the project's own node_modules/.bin.
-/// Walks up from `start_dir` until it finds one, so it works for files
-/// nested inside monorepo sub-packages.  Returns an absolute path so the
-/// binary can be invoked with a different `current_dir`.
-fn find_browserslist_bin(start_dir: &Path) -> Option<PathBuf> {
-  // Canonicalize to an absolute path so that walking up works correctly
-  // even when start_dir is relative (e.g. "src/forms").
-  let start_abs = start_dir.canonicalize().ok().unwrap_or_else(|| {
-    std::env::current_dir()
-      .ok()
-      .map(|cwd| cwd.join(start_dir))
-      .unwrap_or_else(|| start_dir.to_path_buf())
-  });
-  let mut dir = start_abs;
-  loop {
-    let candidate = dir.join("node_modules").join(".bin").join("browserslist");
-    if candidate.exists() {
-      return Some(candidate);
-    }
-    if !dir.pop() {
-      return None;
-    }
-  }
-}
-
-/// Run `browserslist [query]` using the project-local binary when available,
-/// falling back to `npx browserslist`.  Using the local binary ensures that
-/// the caniuse-lite database version matches the one Stylelint uses, which
-/// is critical for byte-for-byte identical `plugin/browser-compat` output.
-fn run_browserslist(query: Option<&str>, work_dir: &Path) -> Option<std::process::Output> {
-  let local_bin = find_browserslist_bin(work_dir);
-  let mut cmd = match local_bin {
-    Some(ref bin) => std::process::Command::new(bin),
-    None => {
-      let mut c = std::process::Command::new("npx");
-      c.arg("browserslist");
-      c
-    }
-  };
-  if let Some(q) = query {
-    cmd.arg(q);
-  }
-  cmd.current_dir(work_dir).output().ok()
-}
-
-/// Resolves browserslist queries to concrete browser versions, memoised.
-fn resolve_browserslist(queries: &[String], file_path: &Path) -> Option<Vec<BrowserTarget>> {
+/// Resolves browserslist queries to concrete browser versions using vendored
+/// caniuse data (no `npx` / subprocess invocation), memoised.
+fn resolve_browserslist(queries: &[String], _file_path: &Path) -> Option<Vec<BrowserTarget>> {
   if queries.is_empty() {
     return None;
   }
 
-  let mut work_dir = if file_path.is_file() {
-    file_path.parent()?.to_path_buf()
-  } else {
-    file_path.to_path_buf()
-  };
-  if work_dir.as_os_str().is_empty() {
-    work_dir = PathBuf::from(".");
-  }
-
-  let query = queries.join(", ");
-  // With an explicit query the answer depends only on which browserslist
-  // (and caniuse-lite) binary runs, not on the file's directory, so key the
-  // cache by the resolved binary. Keying by directory spawned one node
-  // process per subdirectory in large repos.
-  let bin_key = find_browserslist_bin(&work_dir)
-    .map(|p| p.display().to_string())
-    .unwrap_or_else(|| "npx".to_string());
-  let cache_key = format!("{}|{}", bin_key, query);
-  resolve_targets(cache_key, Some(&query), &work_dir)
+  let cache_key = format!("query|{}", queries.join(", "));
+  resolve_targets(cache_key, queries)
 }
 
-/// Resolve the browserslist using the project's own config (no explicit query).
-/// Runs `npx browserslist` in the project directory which uses `.browserslistrc`,
-/// `package.json` browserslist field, or the project's node_modules.
+/// Resolve the browserslist using the project's own config (no explicit query)
+/// from `package.json` / `.browserslistrc` / `browserslist`, without spawning
+/// a subprocess.
 fn resolve_browserslist_default(file_path: &Path) -> Option<Vec<BrowserTarget>> {
-  let work_dir = if file_path.is_file() {
-    file_path.parent()?.to_path_buf()
-  } else {
-    file_path.to_path_buf()
-  };
-
-  // Walk up to find project root (directory with package.json)
-  let mut project_root = work_dir.clone();
-  loop {
-    if project_root.join("package.json").exists() {
-      break;
-    }
-    if !project_root.pop() {
-      // Couldn't find project root, use work_dir
-      project_root = work_dir.clone();
-      break;
-    }
+  let queries =
+    super::plugin_no_unsupported_browser_features::config_queries(&file_path.to_string_lossy())
+      .ok()?;
+  if queries.is_empty() {
+    return None;
   }
-  // Empty path (from walking up a relative path like "src") is not a valid
-  // directory for Command::current_dir().  Use "." instead.
-  if project_root.as_os_str().is_empty() {
-    project_root = PathBuf::from(".");
-  }
-
-  let cache_key = format!("{}|__default__", project_root.display());
-  resolve_targets(cache_key, None, &project_root)
+  let cache_key = format!("default|{}", queries.join(", "));
+  resolve_targets(cache_key, &queries)
 }
 
-/// Runs `browserslist [query]` in `work_dir` and turns its output into one
-/// target per browser (its oldest version), memoised under `cache_key`.
-fn resolve_targets(
-  cache_key: String,
-  query: Option<&str>,
-  work_dir: &Path,
-) -> Option<Vec<BrowserTarget>> {
-  // Held across the subprocess call so parallel workers don't all spawn it.
+/// Resolves `queries` via Gale's vendored caniuse browser table and turns the
+/// result into one target per browser (its oldest version), memoised under
+/// `cache_key`.
+fn resolve_targets(cache_key: String, queries: &[String]) -> Option<Vec<BrowserTarget>> {
   let mut cache = browserslist_cache().lock().unwrap();
   if let Some(cached) = cache.get(&cache_key) {
     return Some(cached.clone());
   }
 
-  let output = run_browserslist(query, work_dir)?;
-
-  if !output.status.success() {
-    return None;
-  }
-
-  let stdout = String::from_utf8_lossy(&output.stdout);
+  let selected = super::plugin_no_unsupported_browser_features::resolve_queries(queries).ok()?;
   let mapping = browserslist_to_mdn();
 
-  let mut targets: Vec<BrowserTarget> = stdout
-    .lines()
-    .filter_map(|line| {
-      let line = line.trim();
-      let (name, version_str) = line.split_once(' ')?;
-
+  let mut targets: Vec<BrowserTarget> = selected
+    .into_iter()
+    .filter_map(|(name, version_str)| {
       // Skip Safari TP
       if name == "safari" && version_str == "TP" {
         return None;
@@ -578,11 +486,11 @@ fn resolve_targets(
       };
 
       Some(BrowserTarget {
-        browserslist_id: name.to_string(),
+        browserslist_id: name,
         mdn_id: info.1.to_string(),
         display_name: info.2.to_string(),
         version,
-        version_string: version_str.to_string(),
+        version_string: version_str,
       })
     })
     .collect();
