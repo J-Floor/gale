@@ -60,9 +60,6 @@ fn function_message(name: &str) -> &'static str {
     "opacify" => {
       "Expected color.adjust($color, $alpha: -$amount) instead of opacify($color, $amount)"
     }
-    "saturate" => {
-      "Expected color.adjust($color, $saturation: $amount) instead of saturate($color, $amount)"
-    }
     "transparentize" => {
       "Expected color.adjust($color, $alpha: -$amount) instead of transparentize($color, $amount)"
     }
@@ -185,7 +182,6 @@ fn is_deprecated_global(name: &str) -> bool {
       | "quote"
       | "random"
       | "red"
-      | "saturate"
       | "saturation"
       | "scale-color"
       | "selector-append"
@@ -258,6 +254,12 @@ fn scan_value_for_global_functions(
     }
     if in_single_quote || in_double_quote {
       i += 1;
+      continue;
+    }
+
+    // A block comment holds no calls
+    if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+      i = value[i + 2..].find("*/").map_or(len, |end| i + 2 + end + 2);
       continue;
     }
 
@@ -656,6 +658,40 @@ mod tests {
     assert_eq!(d.len(), 1);
     assert_eq!(&source[d[0].span.offset..][..4], "red(");
     assert_eq!(d[0].span.offset, 30);
+  }
+
+  #[test]
+  fn does_not_report_saturate() {
+    let rule = configured(&ScssNoGlobalFunctionNames, None);
+    // Not in stylelint-scss's reported table; also a CSS filter function.
+    for value in ["saturate(150%)", "saturate(red, 10%)"] {
+      let source = format!("a {{ filter: {value}; }}");
+      assert!(
+        rule.check_source(&scss_ctx_with_source(&source)).is_empty(),
+        "{value}"
+      );
+    }
+    let d = rule.check_source(&scss_ctx_with_source("a { c: darken(red, 5%); }"));
+    assert_eq!(d.len(), 1);
+  }
+
+  #[test]
+  fn does_not_report_calls_in_block_comments() {
+    let rule = configured(&ScssNoGlobalFunctionNames, None);
+    let source = "a { c: 1px /* map-get($m, k) */; }";
+    assert!(rule.check_source(&scss_ctx_with_source(source)).is_empty());
+    // Only the call outside the comment is reported.
+    let source = "a { c: /* map-get($m, k) */ darken(red, 5%) /* x */ red(red); }";
+    let d = rule.check_source(&scss_ctx_with_source(source));
+    assert_eq!(d.len(), 2);
+    assert_eq!(&source[d[0].span.offset..][..7], "darken(");
+    assert_eq!(&source[d[1].span.offset..][..4], "red(");
+    // An unclosed comment hides the rest of the value.
+    let source = "a { c: 1px /* map-get($m, k); }";
+    assert!(rule.check_source(&scss_ctx_with_source(source)).is_empty());
+    // A `/*` inside a string is not a comment.
+    let source = "a { c: \"/*\" map-get($m, k); }";
+    assert_eq!(rule.check_source(&scss_ctx_with_source(source)).len(), 1);
   }
 
   #[test]
